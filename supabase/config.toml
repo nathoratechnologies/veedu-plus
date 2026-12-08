@@ -1,0 +1,8 @@
+# Used by the Supabase CLI (`supabase start`, `supabase db push`).
+project_id = "veedu-plus"
+
+[auth]
+enable_anonymous_sign_ins = true   # parent phones pair with a code
+
+[auth.sms]
+enable_signup = true               # family signs up with phone OTP (provider set in sprint 2)
