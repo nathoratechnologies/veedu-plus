@@ -1,4 +1,4 @@
-export const dynamic = 'force-dynamic';
+'use client';
 
 import Link from 'next/link';
 import { billStatus, checkinStatus, daysUntil } from '@veedu/shared';
