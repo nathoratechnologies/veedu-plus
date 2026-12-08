@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "Veedu+",
+    "slug": "veedu-parent",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "in.nathora.veedu.parent",
+      "permissions": ["CALL_PHONE", "ACCESS_FINE_LOCATION", "SCHEDULE_EXACT_ALARM", "POST_NOTIFICATIONS"]
+    },
+    "plugins": [["expo-location", { "locationWhenInUsePermission": "Location is shared with your family only when you press SOS." }]]
+  }
+}
