@@ -7,7 +7,13 @@ import { ChatTab } from './Chat';
 import { HealthTab } from './Health';
 import { EmergencyScreen } from './Emergency';
 import { VideoCall, type Channel } from './VideoCall';
-import { Badge, Button, C, Card, ErrorText, Field, H1, H2, P, Row, Screen } from '../ui';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  ChevronLeft, CircleCheck, ClipboardList, HeartHandshake, HeartPulse, House, MessageCircle, Phone, Pill, Plus, ReceiptText,
+  ShieldCheck, Siren, Smartphone, Stethoscope, UserPlus, Users, Video, PenLine, NotebookPen, Activity, Utensils, TriangleAlert,
+  Zap, Droplet, Flame, Landmark, Check,
+} from 'lucide-react-native';
+import { Action, Avatar, Badge, Button, C, Card, Empty, ErrorText, Field, H1, H2, IconCircle, ListRow, P, Row, Screen, F, type Icon } from '../ui';
 
 const TZ = 'Asia/Kolkata';
 type Tab = 'home' | 'health' | 'updates' | 'chat' | 'bills' | 'team';
@@ -27,6 +33,8 @@ export function CareHome({ mode, house, onSignOut, onBack }: { mode: Mode; house
     { k: 'home', label: 'Home' }, { k: 'health', label: 'Health' }, { k: 'updates', label: 'Updates' }, { k: 'chat', label: 'Chat' },
     ...(mode === 'family' ? [{ k: 'bills' as Tab, label: 'Bills' }] : []), { k: 'team', label: mode === 'doctor' ? 'Family' : 'Team' },
   ];
+  const icons: Record<Tab, Icon> = { home: House, health: HeartPulse, updates: ClipboardList, chat: MessageCircle, bills: ReceiptText, team: Users };
+  const insets = useSafeAreaInsets();
   return (
     <View style={{ flex: 1, backgroundColor: C.cream }}>
       <View style={{ flex: 1 }}>
@@ -37,12 +45,16 @@ export function CareHome({ mode, house, onSignOut, onBack }: { mode: Mode; house
         {tab === 'bills' && <BillsTab house={house} />}
         {tab === 'team' && <TeamTab mode={mode} house={house} onSignOut={onSignOut} onBack={onBack} />}
       </View>
-      <View style={s.tabbar} accessibilityRole="tablist">
-        {tabs.map((t) => (
-          <Pressable key={t.k} onPress={() => setTab(t.k)} style={s.tab} accessibilityRole="tab" accessibilityState={{ selected: tab === t.k }}>
-            <Text style={[s.tabText, tab === t.k && s.tabOn]}>{t.label}</Text>
-          </Pressable>
-        ))}
+      <View style={[s.tabbar, { paddingBottom: Math.max(insets.bottom, 8) }]} accessibilityRole="tablist">
+        {tabs.map((t) => {
+          const on = tab === t.k; const I = icons[t.k];
+          return (
+            <Pressable key={t.k} onPress={() => setTab(t.k)} style={s.tab} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: on }}>
+              <View style={[s.tabIcon, on && { backgroundColor: C.greenSoft }]}><I size={22} color={on ? C.green : C.muted} strokeWidth={on ? 2.4 : 2} /></View>
+              <Text style={[s.tabText, on && s.tabOn]}>{t.label}</Text>
+            </Pressable>
+          );
+        })}
       </View>
     </View>
   );
@@ -52,10 +64,8 @@ export function CareHome({ mode, house, onSignOut, onBack }: { mode: Mode; house
 function HomeTab({ mode, house, onBack }: { mode: Mode; house: HouseRef; onBack?: () => void }) {
   const [rows, setRows] = useState<HomeParent[] | null>(null);
   const [team, setTeam] = useState<TeamMember[]>([]);
-  const [phones, setPhones] = useState<Record<string, string | null>>({});
-  const [myPhone, setMyPhone] = useState('');
   const [me, setMe] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [phones, setPhones] = useState<Record<string, string | null>>({});
   const [err, setErr] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -70,6 +80,8 @@ function HomeTab({ mode, house, onBack }: { mode: Mode; house: HouseRef; onBack?
       supabase.rpc('house_team', { p_house: house.house_id }),
     ]);
     setTeam((tm.data ?? []) as TeamMember[]);
+    const { data: u } = await supabase.auth.getUser();
+    setMe(((tm.data ?? []) as TeamMember[]).find((x) => x.user_id === u.user?.id)?.full_name ?? null);
     if (error) setErr(message(error)); else setErr(null);
     setRows((data ?? []) as HomeParent[]);
     setPhones(Object.fromEntries(((det.data ?? []) as ParentDetail[]).map((p) => [p.id, p.phone])));
@@ -89,31 +101,58 @@ function HomeTab({ mode, house, onBack }: { mode: Mode; house: HouseRef; onBack?
   const list = (rows ?? []).map((p) => ({ ...p, st: checkinStatus(now, p.checkin_due_local.slice(0, 5), TZ, p.last_checkin ? new Date(p.last_checkin) : null) }))
     .sort((a, b) => (a.open_sos ? -1 : 0) - (b.open_sos ? -1 : 0) || order[a.st] - order[b.st]);
 
+  const firstName = (me ?? '').split(' ')[0];
+  const roleLine = mode === 'nurse' ? 'Home nurse' : mode === 'doctor' ? 'Family doctor' : null;
   return (
     <Screen onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} refreshing={refreshing}>
-      {onBack && <Button kind="ghost" label="‹ My patients" onPress={onBack} style={{ alignSelf: 'flex-start', minHeight: 40, paddingHorizontal: 0 }} />}
-      <P muted>{house.name}{house.place ? `, ${house.place}` : ''}{mode === 'nurse' ? ' · Home nurse' : mode === 'doctor' ? ' · Family doctor' : ''}</P>
-      <H1>{hi}</H1>
+      {onBack && (
+        <Pressable onPress={onBack} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 8 }}>
+          <ChevronLeft size={20} color={C.green} /><Text style={{ color: C.green, fontFamily: F.b, fontSize: 15 }}>My patients</Text>
+        </Pressable>
+      )}
+      <View style={s.header}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.hello}>{hi}{firstName ? `, ${firstName}` : ''}</Text>
+          <Text style={s.place}>{house.name}{house.place ? `, ${house.place}` : ''}{roleLine ? ` · ${roleLine}` : ''}</Text>
+        </View>
+        <Pressable onPress={() => setEmergency(true)} accessibilityRole="button" accessibilityLabel="Emergency" style={({ pressed }) => [s.sosPill, pressed && { opacity: 0.85 }]}>
+          <Siren size={18} color={C.white} strokeWidth={2.4} />
+          <Text style={s.sosPillText}>Emergency</Text>
+        </Pressable>
+      </View>
       <ErrorText text={err} />
-      <Button kind="danger" label="Emergency: ambulance and calls" onPress={() => setEmergency(true)} style={{ marginBottom: 10 }} />
-      <Row style={{ marginBottom: 12 }}>
-        {mode !== 'doctor' && <Button kind="secondary" label="Video call family" onPress={() => setVideo('family')} style={{ flex: 1 }} />}
-        <Button kind="secondary" label={mode === 'doctor' ? 'Video call the family' : 'Video call doctor'} onPress={() => setVideo('doctor')} style={{ flex: 1 }} />
-      </Row>
-      <Contacts team={team} mode={mode} />
       {rows === null && <P muted>Loading…</P>}
       {rows !== null && rows.length === 0 && (
         <Card>
-          <H2>No parents added yet</H2>
-          <P muted>{mode === 'family' ? 'Add Amma or Achan to start daily check-ins.' : 'The family has not added a parent yet.'}</P>
-          {mode === 'family' && <Button label="Add a parent" onPress={() => setAdding(true)} />}
+          <Empty icon={UserPlus} title="No parents added yet" sub={mode === 'family' ? 'Add Amma or Achan to start daily check-ins.' : 'The family has not added a parent yet.'} />
+          {mode === 'family' && <Button label="Add a parent" icon={Plus} onPress={() => setAdding(true)} />}
         </Card>
       )}
       {list.map((p) => (
         <ParentCard key={p.parent_id} p={p} st={p.st} phone={phones[p.parent_id] ?? null} mode={mode} onChange={load} onMeds={() => setMeds(p)} />
       ))}
-      {mode === 'family' && rows !== null && rows.length > 0 && <Button kind="secondary" label="Add another parent" onPress={() => setAdding(true)} />}
+      {mode === 'family' && rows !== null && rows.length > 0 && (
+        <Pressable onPress={() => setAdding(true)} accessibilityRole="button" style={s.addRow}>
+          <Plus size={18} color={C.green} /><Text style={{ color: C.green, fontFamily: F.b, fontSize: 15 }}>Add another parent</Text>
+        </Pressable>
+      )}
+      <H2>Talk to the care team</H2>
+      <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10 }}>
+        {mode !== 'doctor' && <Tile icon={Video} title="Family video" sub="Everyone at home" onPress={() => setVideo('family')} />}
+        <Tile icon={Stethoscope} title={mode === 'doctor' ? 'Video the family' : 'Doctor video'} sub={mode === 'doctor' ? 'Family and nurse' : 'Family doctor'} onPress={() => setVideo('doctor')} />
+      </View>
+      <Contacts team={team} mode={mode} />
     </Screen>
+  );
+}
+
+function Tile({ icon: I, title, sub, onPress }: { icon: Icon; title: string; sub: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title} style={({ pressed }) => [s.tile, pressed && { opacity: 0.85 }]}>
+      <View style={s.tileIcon}><I size={22} color={C.green} strokeWidth={2.2} /></View>
+      <Text style={s.tileTitle}>{title}</Text>
+      <Text style={s.tileSub}>{sub}</Text>
+    </Pressable>
   );
 }
 
@@ -123,21 +162,31 @@ function Contacts({ team, mode }: { team: TeamMember[]; mode: Mode }) {
   const show = team.filter((t) => t.phone && wanted.includes(t.role));
   if (show.length === 0) return null;
   return (
-    <Card style={{ backgroundColor: C.greenSoft, borderColor: C.greenSoft }}>
+    <>
       {show.map((t) => {
         const tel = t.phone!.replace(/\s/g, '');
-        const who = t.role === 'doctor' ? 'Doctor' : t.role === 'nurse' ? 'Home nurse' : 'Family';
+        const who = t.role === 'doctor' ? 'Family doctor' : t.role === 'nurse' ? 'Home nurse' : 'Family';
         return (
-          <View key={t.user_id} style={{ marginBottom: 6 }}>
-            <Text style={{ fontSize: 16, fontWeight: '700', color: C.ink }}>{who} · {t.full_name || tel}</Text>
-            <Row style={{ flexWrap: 'wrap', marginTop: 4 }}>
-              <Button label="Call" onPress={() => Linking.openURL(`tel:${tel}`)} style={s.small} />
-              <Button kind="secondary" label="WhatsApp video" onPress={() => Linking.openURL(`https://wa.me/${tel.replace(/^\+/, '')}`)} style={s.small} />
-            </Row>
-          </View>
+          <ListRow key={t.user_id} icon={t.role === 'doctor' ? Stethoscope : t.role === 'nurse' ? HeartHandshake : Users}
+            title={t.full_name || tel} sub={`${who} · ${t.phone}`}
+            right={
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <RoundIcon icon={MessageCircle} label={`WhatsApp ${t.full_name}`} onPress={() => Linking.openURL(`https://wa.me/${tel.replace(/^\+/, '')}`)} soft />
+                <RoundIcon icon={Phone} label={`Call ${t.full_name}`} onPress={() => Linking.openURL(`tel:${tel}`)} />
+              </View>
+            } />
         );
       })}
-    </Card>
+    </>
+  );
+}
+
+function RoundIcon({ icon: I, label, onPress, soft }: { icon: Icon; label: string; onPress: () => void; soft?: boolean }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
+      style={({ pressed }) => [s.round, soft && { backgroundColor: C.greenSoft }, pressed && { opacity: 0.8 }]}>
+      <I size={20} color={soft ? C.green : C.white} strokeWidth={2.3} />
+    </Pressable>
   );
 }
 
@@ -167,36 +216,54 @@ function ParentCard({ p, st, phone, mode, onChange, onMeds }: {
   }
   const tel = phone?.replace(/\s/g, '');
   const wa = tel?.replace(/^\+/, '');
+  const alert = tone === 'bad';
+  const statusLine = p.open_sos ? 'SOS pressed. Call now, then mark it resolved.'
+    : st === 'ok' && p.last_checkin ? `Checked in at ${fmtTime(p.last_checkin)}`
+    : st === 'missed' ? `No check-in yet. Due by ${p.checkin_due_local.slice(0, 5)}`
+    : `Not checked in yet · due by ${p.checkin_due_local.slice(0, 5)}`;
 
   return (
-    <Card style={{ borderColor: border, borderWidth: tone === 'ok' ? 1 : 2, backgroundColor: tone === 'bad' ? C.redSoft : C.white }}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <Text style={s.pname}>{p.display_name} · {p.full_name}</Text>
-        <Badge text={label} tone={tone} />
-      </Row>
-      {p.open_sos && <P color={C.red}>SOS pressed. Call now, then mark it resolved.</P>}
-      <P muted>
-        {st === 'ok' && p.last_checkin ? `Checked in at ${fmtTime(p.last_checkin)}` :
-          st === 'missed' ? `No check-in yet. It was due by ${p.checkin_due_local.slice(0, 5)}.` :
-            `Not checked in yet · due by ${p.checkin_due_local.slice(0, 5)}`}
-        {!p.paired ? ' · Phone not linked' : ''}
-      </P>
-      <Row style={{ flexWrap: 'wrap', marginTop: 4 }}>
-        {tel && <Button label="Call" onPress={() => Linking.openURL(`tel:${tel}`)} style={s.small} />}
-        {wa && <Button kind="secondary" label="WhatsApp" onPress={() => Linking.openURL(`https://wa.me/${wa}`)} style={s.small} />}
-        {st !== 'ok' && mode !== 'doctor' && <Button kind="secondary" label={mode === 'nurse' ? 'Mark OK (I saw them)' : 'Mark OK'} onPress={markOk} busy={busy} style={s.small} />}
-        <Button kind="ghost" label="Medicines" onPress={onMeds} style={s.small} />
-        {p.open_sos && <Button kind="danger" label="SOS resolved" onPress={resolveSos} style={s.small} />}
-        {mode === 'family' && <Button kind="ghost" label={p.paired ? 'Link new phone' : 'Link parent phone'} onPress={pairCode} style={s.small} />}
-      </Row>
+    <View style={[s.pcard, alert && { borderColor: C.red, borderWidth: 2 }]}>
+      <View style={[s.pTop, alert ? { backgroundColor: C.red } : st === 'ok' ? null : { backgroundColor: '#7A5A1E' }]}>
+        <Row>
+          <Avatar name={p.display_name} size={46} tone={alert ? 'white' : 'turmeric'} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.pName} numberOfLines={1}>{p.display_name} · {p.full_name}</Text>
+            <Text style={s.pStatus}>{statusLine}</Text>
+          </View>
+          <Badge text={label} tone="onDark" />
+        </Row>
+        <View style={s.stats}>
+          <Stat k="Check in by" v={p.checkin_due_local.slice(0, 5)} />
+          <Stat k="Last check-in" v={p.last_checkin ? (localParts(new Date(p.last_checkin), TZ).date === localParts(new Date(), TZ).date ? fmtTime(p.last_checkin) : shortDate(localParts(new Date(p.last_checkin), TZ).date)) : 'Never'} />
+          <Stat k="Phone" v={p.paired ? 'Linked' : 'Not linked'} />
+        </View>
+      </View>
+      <View style={s.actions}>
+        {tel && <Action icon={Phone} label="Call" onPress={() => Linking.openURL(`tel:${tel}`)} />}
+        {wa && <Action icon={MessageCircle} label="WhatsApp" onPress={() => Linking.openURL(`https://wa.me/${wa}`)} />}
+        {st !== 'ok' && mode !== 'doctor' && <Action icon={CircleCheck} label="Mark OK" tone="turmeric" onPress={markOk} busy={busy} />}
+        <Action icon={Pill} label="Medicines" tone="plain" onPress={onMeds} />
+        {p.open_sos && <Action icon={ShieldCheck} label="Resolved" tone="red" onPress={resolveSos} />}
+        {mode === 'family' && <Action icon={Smartphone} label={p.paired ? 'Re-link' : 'Link phone'} tone="plain" onPress={pairCode} />}
+      </View>
       {code && (
         <View style={s.codeBox}>
-          <P>On {p.display_name}'s phone, open Veedu+, tap "I'm the parent" and enter:</P>
+          <P small>On {p.display_name}'s phone, open Veedu+, tap "I'm the parent" and enter:</P>
           <Text style={s.code} selectable>{code}</Text>
-          <P muted>Works once, for 15 minutes.</P>
+          <P small muted center>Works once, for 15 minutes.</P>
         </View>
       )}
-    </Card>
+    </View>
+  );
+}
+
+function Stat({ k, v }: { k: string; v: string }) {
+  return (
+    <View style={s.stat}>
+      <Text style={s.statK}>{k}</Text>
+      <Text style={s.statV} numberOfLines={1}>{v}</Text>
+    </View>
   );
 }
 
@@ -295,6 +362,17 @@ function Medicines({ house, parent, onBack }: { house: HouseRef; parent: HomePar
 }
 
 /* ---------- Updates (nurse notes, vitals) ---------- */
+const KIND_ICON: Record<string, Icon> = { note: NotebookPen, vitals: Activity, meal: Utensils, medicine: Pill, visit: House, concern: TriangleAlert, advice: Stethoscope };
+const KIND_LABEL: Record<string, string> = { note: 'Note', vitals: 'BP and sugar', meal: 'Meal', medicine: 'Medicine', visit: 'Visit', concern: 'Concern', advice: 'Doctor advice' };
+
+function Vital({ k, v, warn }: { k: string; v: string; warn?: boolean }) {
+  return (
+    <View style={[s.vital, warn && { backgroundColor: C.redSoft }]}>
+      <Text style={[s.vitalK, warn && { color: C.red }]}>{k}</Text>
+      <Text style={[s.vitalV, warn && { color: C.red }]}>{v}</Text>
+    </View>
+  );
+}
 const KINDS = ['note', 'vitals', 'meal', 'medicine', 'visit', 'concern', 'advice'] as const;
 interface Update { id: string; parent_id: string; author_id: string; kind: string; body: string | null; bp_systolic: number | null; bp_diastolic: number | null; sugar_mg_dl: number | null; pulse: number | null; created_at: string }
 
@@ -327,21 +405,29 @@ function UpdatesTab({ mode, house }: { mode: Mode; house: HouseRef }) {
     <Screen onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} refreshing={refreshing}>
       <H1>Care updates</H1>
       <P muted>Notes, BP, sugar and meals from the home nurse and family, and advice from the doctor.</P>
-      <Button label="Write an update" onPress={() => setWriting(true)} disabled={parents.length === 0} />
+      <Button label="Write an update" icon={PenLine} onPress={() => setWriting(true)} disabled={parents.length === 0} />
       <View style={{ height: 12 }} />
-      {items?.length === 0 && <P muted>No updates yet.</P>}
+      {items?.length === 0 && <Empty icon={ClipboardList} title="No updates yet" sub="The home nurse's notes, BP and sugar readings show here." />}
       {items?.map((u) => ({ ...u, kind: u.kind === 'note' && doctors.has(u.author_id) ? 'advice' : u.kind })).map((u) => (
         <Card key={u.id} style={u.kind === 'concern' ? { borderColor: C.red, borderWidth: 2 } : u.kind === 'advice' ? { borderColor: C.green, borderWidth: 2 } : undefined}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Text style={{ fontWeight: '700', color: C.ink }}>{pname[u.parent_id] ?? 'Parent'} · {u.kind === 'advice' ? 'doctor advice' : u.kind}</Text>
-            <Text style={{ color: C.muted, fontSize: 13 }}>{fmtDay(u.created_at)}</Text>
+          <Row style={{ alignItems: 'flex-start' }}>
+            <IconCircle icon={KIND_ICON[u.kind] ?? NotebookPen} tone={u.kind === 'concern' ? 'red' : u.kind === 'meal' ? 'turmeric' : 'green'} size={40} />
+            <View style={{ flex: 1 }}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Text style={{ fontFamily: F.b, color: C.ink, fontSize: 16 }}>{pname[u.parent_id] ?? 'Parent'} · {KIND_LABEL[u.kind] ?? u.kind}</Text>
+                <Text style={{ color: C.muted, fontSize: 12.5, fontFamily: F.r }}>{fmtDay(u.created_at)}</Text>
+              </Row>
+              {(u.bp_systolic || u.sugar_mg_dl || u.pulse) ? (
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                  {u.bp_systolic && u.bp_diastolic ? <Vital k="BP" v={`${u.bp_systolic}/${u.bp_diastolic}`} warn={u.bp_systolic >= 140 || u.bp_diastolic >= 90} /> : null}
+                  {u.sugar_mg_dl ? <Vital k="Sugar" v={`${u.sugar_mg_dl}`} warn={u.sugar_mg_dl >= 180 || u.sugar_mg_dl < 70} /> : null}
+                  {u.pulse ? <Vital k="Pulse" v={`${u.pulse}`} warn={u.pulse > 110 || u.pulse < 50} /> : null}
+                </View>
+              ) : null}
+              {u.body ? <Text style={{ fontFamily: F.r, fontSize: 15.5, color: C.ink, marginTop: 6, lineHeight: 22 }}>{u.body}</Text> : null}
+              <Text style={{ color: C.muted, fontSize: 13, fontFamily: F.r, marginTop: 6 }}>by {names[u.author_id] ?? 'someone in the family'}</Text>
+            </View>
           </Row>
-          {(u.bp_systolic || u.sugar_mg_dl || u.pulse) ? (
-            <P>{[u.bp_systolic && u.bp_diastolic ? `BP ${u.bp_systolic}/${u.bp_diastolic}` : null,
-              u.sugar_mg_dl ? `Sugar ${u.sugar_mg_dl} mg/dL` : null, u.pulse ? `Pulse ${u.pulse}` : null].filter(Boolean).join(' · ')}</P>
-          ) : null}
-          {u.body ? <P>{u.body}</P> : null}
-          <Text style={{ color: C.muted, fontSize: 13 }}>by {names[u.author_id] ?? 'someone in the family'}</Text>
         </Card>
       ))}
     </Screen>
@@ -399,6 +485,8 @@ function WriteUpdate({ mode, house, parents, onDone }: { mode: Mode; house: Hous
 }
 
 /* ---------- Bills (family only) ---------- */
+const billIcon = (t: string): Icon => /kseb|electric|power/i.test(t) ? Zap : /water|kwa/i.test(t) ? Droplet : /lpg|gas/i.test(t) ? Flame
+  : /insur/i.test(t) ? ShieldCheck : /tax|land|building/i.test(t) ? Landmark : ReceiptText;
 interface BillRow { id: string; title: string; provider: string | null; amount_inr: number | null; due_date: string; repeat: string; paid_at: string | null }
 
 function BillsTab({ house }: { house: HouseRef }) {
@@ -423,22 +511,23 @@ function BillsTab({ house }: { house: HouseRef }) {
   return (
     <Screen onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} refreshing={refreshing}>
       <H1>House bills</H1>
-      <Button label="Add a bill or renewal" onPress={() => setAdding(true)} />
+      <Button label="Add a bill or renewal" icon={Plus} onPress={() => setAdding(true)} />
       <View style={{ height: 12 }} />
-      {bills?.length === 0 && <P muted>Nothing due. Add KSEB, water, land tax, insurance or LPG to get reminders.</P>}
+      {bills?.length === 0 && <Empty icon={ReceiptText} title="Nothing due" sub="Add KSEB, water, land tax, insurance or LPG to get reminders." />}
       {bills?.map((b) => {
         const st = billStatus(now, b.due_date, b.paid_at, TZ);
         const d = daysUntil(now, b.due_date, TZ);
         return (
           <Card key={b.id} style={st === 'overdue' ? { borderColor: C.red, borderWidth: 2 } : undefined}>
-            <Row style={{ justifyContent: 'space-between' }}>
+            <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <IconCircle icon={billIcon(b.title)} tone={st === 'overdue' ? 'red' : st === 'due' ? 'turmeric' : 'plain'} size={42} />
               <View style={{ flex: 1 }}>
                 <Text style={s.pname}>{b.title}</Text>
                 <P muted>{b.provider ? `${b.provider} · ` : ''}{b.amount_inr != null ? `₹${Number(b.amount_inr).toLocaleString('en-IN')} · ` : ''}due {shortDate(b.due_date)}</P>
               </View>
               <Badge text={st === 'overdue' ? `Overdue ${-d}d` : d === 0 ? 'Today' : `${d} days`} tone={st === 'overdue' ? 'bad' : st === 'due' ? 'warn' : 'plain'} />
             </Row>
-            <Button kind="secondary" label="Mark as paid" onPress={() => paid(b)} style={[s.small, { alignSelf: 'flex-start', marginTop: 6 }] as never} />
+            <Button kind={st === 'overdue' ? 'danger' : 'soft'} small icon={Check} label="Mark as paid" onPress={() => paid(b)} style={{ alignSelf: 'flex-end', marginTop: 4 }} />
           </Card>
         );
       })}
@@ -559,12 +648,36 @@ function TeamTab({ mode, house, onSignOut, onBack }: { mode: Mode; house: HouseR
 }
 
 const s = StyleSheet.create({
-  tabbar: { flexDirection: 'row', backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.line, paddingBottom: 18, paddingTop: 6 },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: 10, minHeight: 48, justifyContent: 'center' },
-  tabText: { fontSize: 13, color: C.muted, fontWeight: '600' },
-  tabOn: { color: C.green, fontWeight: '800' },
-  pname: { fontSize: 18, fontWeight: '700', color: C.ink, flexShrink: 1 },
+  tabbar: { flexDirection: 'row', backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 8 },
+  tab: { flex: 1, alignItems: 'center', minHeight: 52, justifyContent: 'center', gap: 2 },
+  tabIcon: { width: 44, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  tabText: { fontSize: 11.5, color: C.muted, fontFamily: F.m },
+  tabOn: { color: C.green, fontFamily: F.b },
+  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 16 },
+  hello: { fontSize: 26, fontFamily: F.x, color: C.ink, letterSpacing: -0.4 },
+  place: { fontSize: 14, fontFamily: F.r, color: C.muted, marginTop: 2 },
+  sosPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.red, paddingHorizontal: 14, minHeight: 40, borderRadius: 999, marginTop: 2 },
+  sosPillText: { color: C.white, fontFamily: F.b, fontSize: 14 },
+  pcard: { backgroundColor: C.white, borderRadius: 22, borderWidth: 1, borderColor: C.line, marginBottom: 14, overflow: 'hidden' },
+  pTop: { backgroundColor: C.green, padding: 16 },
+  pName: { color: C.white, fontFamily: F.b, fontSize: 18 },
+  pStatus: { color: 'rgba(255,255,255,0.85)', fontFamily: F.r, fontSize: 14, marginTop: 2 },
+  stats: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  stat: { flex: 1, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 12, paddingVertical: 8, paddingHorizontal: 10 },
+  statK: { color: 'rgba(255,255,255,0.75)', fontFamily: F.r, fontSize: 12 },
+  statV: { color: C.white, fontFamily: F.b, fontSize: 14, marginTop: 2 },
+  actions: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 14, paddingHorizontal: 4 },
+  addRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 48, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#CFC8BC' },
+  tile: { flex: 1, backgroundColor: C.white, borderRadius: 18, borderWidth: 1, borderColor: C.line, padding: 14 },
+  tileIcon: { width: 42, height: 42, borderRadius: 13, backgroundColor: C.greenSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
+  tileTitle: { fontFamily: F.b, fontSize: 16, color: C.ink },
+  tileSub: { fontFamily: F.r, fontSize: 13, color: C.muted, marginTop: 2 },
+  vital: { backgroundColor: C.greenSoft, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 },
+  vitalK: { fontFamily: F.r, fontSize: 12, color: C.green },
+  vitalV: { fontFamily: F.x, fontSize: 18, color: C.green },
+  round: { width: 42, height: 42, borderRadius: 21, backgroundColor: C.green, alignItems: 'center', justifyContent: 'center' },
+  pname: { fontSize: 18, fontFamily: F.b, color: C.ink, flexShrink: 1 },
   small: { minHeight: 44, paddingHorizontal: 14, marginBottom: 6 },
-  codeBox: { marginTop: 10, backgroundColor: C.greenSoft, borderRadius: 14, padding: 14 },
-  code: { fontSize: 36, letterSpacing: 8, fontWeight: '800', color: C.green, textAlign: 'center', marginVertical: 6 },
+  codeBox: { margin: 14, marginTop: 0, backgroundColor: C.greenSoft, borderRadius: 14, padding: 14 },
+  code: { fontSize: 36, letterSpacing: 8, fontFamily: F.x, color: C.green, textAlign: 'center', marginVertical: 6 },
 });

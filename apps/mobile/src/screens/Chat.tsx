@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { HouseRef } from '../App';
 import { message, supabase, type Mode } from '../lib/supabase';
-import { Button, C, ErrorText } from '../ui';
+import { SendHorizontal } from 'lucide-react-native';
+import { Button, C, ErrorText, F } from '../ui';
 
 interface Msg { id: number; author_id: string; body: string; created_at: string; channel: string; urgent: boolean }
 type Channel = 'family' | 'doctor';
@@ -93,30 +94,34 @@ function Thread({ house, mode, channel }: { house: HouseRef; mode: Mode; channel
         {channel === 'doctor' && mode !== 'doctor' && (
           <Pressable onPress={() => setUrgent(!urgent)} accessibilityRole="checkbox" accessibilityState={{ checked: urgent }} style={s.urgent}>
             <View style={[s.box, urgent && { backgroundColor: C.red, borderColor: C.red }]} />
-            <Text style={{ color: urgent ? C.red : C.muted, fontWeight: '600' }}>Urgent, needs the doctor today</Text>
+            <Text style={{ color: urgent ? C.red : C.muted, fontFamily: F.m }}>Urgent, needs the doctor today</Text>
           </Pressable>
         )}
         <View style={s.bar}>
           <TextInput value={text} onChangeText={setText} placeholder="Message" placeholderTextColor="#9A9A94" style={s.input}
             multiline maxLength={2000} accessibilityLabel="Message" />
-          <Button label="Send" onPress={send} busy={busy} disabled={!text.trim()} style={{ minHeight: 48 }} />
+          <Pressable onPress={send} disabled={busy || !text.trim()} accessibilityRole="button" accessibilityLabel="Send"
+            style={[s.send, (!text.trim() || busy) && { opacity: 0.4 }]}>
+            <SendHorizontal size={22} color={C.white} strokeWidth={2.3} />
+          </Pressable>
         </View>
       </KeyboardAvoidingView>
   );
 }
 
 const s = StyleSheet.create({
-  title: { fontSize: 24, fontWeight: '800', color: C.ink, paddingHorizontal: 16, paddingTop: 16 },
+  title: { fontSize: 24, fontFamily: F.x, color: C.ink, paddingHorizontal: 16, paddingTop: 16 },
   switch: { flexDirection: 'row', margin: 16, marginBottom: 4, backgroundColor: C.white, borderRadius: 14, borderWidth: 1, borderColor: C.line, padding: 4 },
   sw: { flex: 1, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   swOn: { backgroundColor: C.green },
-  swText: { fontSize: 16, fontWeight: '700', color: C.ink },
+  swText: { fontSize: 16, fontFamily: F.b, color: C.ink },
   urgent: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: C.white },
   box: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: C.muted },
+  send: { width: 50, height: 50, borderRadius: 25, backgroundColor: C.green, alignItems: 'center', justifyContent: 'center' },
   bubble: { maxWidth: '82%', borderRadius: 16, padding: 10, marginBottom: 8 },
   mine: { alignSelf: 'flex-end', backgroundColor: C.green },
   theirs: { alignSelf: 'flex-start', backgroundColor: C.white, borderWidth: 1, borderColor: C.line },
-  who: { fontSize: 13, fontWeight: '700', color: C.green, marginBottom: 2 },
+  who: { fontSize: 13, fontFamily: F.b, color: C.green, marginBottom: 2 },
   time: { fontSize: 11, color: C.muted, marginTop: 4, textAlign: 'right' },
   bar: { flexDirection: 'row', gap: 8, padding: 10, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.white, alignItems: 'flex-end' },
   input: { flex: 1, minHeight: 48, maxHeight: 120, borderWidth: 1.5, borderColor: C.line, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: C.ink },

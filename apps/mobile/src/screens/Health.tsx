@@ -4,7 +4,8 @@ import * as DocumentPicker from 'expo-document-picker';
 import { localParts } from '@veedu/shared';
 import type { HouseRef } from '../App';
 import { message, supabase, type Mode } from '../lib/supabase';
-import { Badge, Button, C, Card, ErrorText, Field, H1, H2, P, Row, Screen } from '../ui';
+import { Badge, Button, C, Card, ErrorText, F, Field, H1, H2, P, Pills, Row, Screen } from '../ui';
+import { CalendarPlus, Check, CircleCheck, Pencil, Upload } from 'lucide-react-native';
 
 const TZ = 'Asia/Kolkata';
 const fmtWhen = (iso: string) => new Intl.DateTimeFormat('en-IN', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
@@ -68,9 +69,7 @@ export function HealthTab({ mode, house }: { mode: Mode; house: HouseRef }) {
       <H1>Health</H1>
       {parents?.length === 0 && <P muted>Add a parent on the Home tab first.</P>}
       {parents && parents.length > 1 && (
-        <Row style={{ flexWrap: 'wrap', marginBottom: 8 }}>
-          {parents.map((p) => <Button key={p.id} kind={pid === p.id ? 'primary' : 'secondary'} label={p.display_name} onPress={() => setPid(p.id)} style={s.small} />)}
-        </Row>
+        <Pills value={pid ?? ''} options={parents.map((p) => ({ v: p.id, label: p.display_name }))} onChange={setPid} />
       )}
       {parent && (
         <>
@@ -85,13 +84,13 @@ export function HealthTab({ mode, house }: { mode: Mode; house: HouseRef }) {
               <P>{APPT_KIND[a.kind] ?? a.kind}{a.doctor_name ? ` · ${a.doctor_name}` : ''}{a.place ? ` · ${a.place}` : ''}</P>
               {a.reason ? <P muted>{a.reason}</P> : null}
               <Row style={{ flexWrap: 'wrap' }}>
-                {mode === 'doctor' && a.status === 'requested' && <Button label="Confirm" onPress={() => setStatus(a, 'confirmed')} style={s.small} />}
-                <Button kind="secondary" label="Mark done" onPress={() => setStatus(a, 'done')} style={s.small} />
-                <Button kind="ghost" label="Cancel visit" onPress={() => Alert.alert('Cancel this visit?', '', [{ text: 'Keep', style: 'cancel' }, { text: 'Cancel visit', style: 'destructive', onPress: () => setStatus(a, 'cancelled') }])} style={s.small} />
+                {mode === 'doctor' && a.status === 'requested' && <Button small icon={Check} label="Confirm" onPress={() => setStatus(a, 'confirmed')} />}
+                <Button kind="soft" small icon={CircleCheck} label="Mark done" onPress={() => setStatus(a, 'done')} />
+                <Button kind="ghost" small label="Cancel visit" onPress={() => Alert.alert('Cancel this visit?', '', [{ text: 'Keep', style: 'cancel' }, { text: 'Cancel visit', style: 'destructive', onPress: () => setStatus(a, 'cancelled') }])} />
               </Row>
             </Card>
           ))}
-          <Button label={mode === 'doctor' ? 'Book a visit' : 'Ask for an appointment'} onPress={() => setView('appt')} />
+          <Button icon={CalendarPlus} label={mode === 'doctor' ? 'Book a visit' : 'Ask for an appointment'} onPress={() => setView('appt')} />
           {past.length > 0 && <P muted>Earlier: {past.map((a) => `${fmtWhen(a.starts_at)} (${APPT_KIND[a.kind] ?? a.kind})`).join(' · ')}</P>}
 
           <H2>Medical details</H2>
@@ -101,11 +100,11 @@ export function HealthTab({ mode, house }: { mode: Mode; house: HouseRef }) {
             <Line k="Conditions" v={parent.conditions} />
             <Line k="History" v={parent.history} />
             {parent.medical_updated_at && <Text style={s.meta}>Updated {fmtWhen(parent.medical_updated_at)}</Text>}
-            <Button kind="secondary" label="Edit details" onPress={() => setView('details')} style={[s.small, { alignSelf: 'flex-start', marginTop: 8 }] as never} />
+            <Button kind="soft" small icon={Pencil} label="Edit details" onPress={() => setView('details')} style={{ alignSelf: 'flex-start', marginTop: 8 }} />
           </Card>
 
           <H2>Reports and prescriptions</H2>
-          <Button label="Upload a report" onPress={() => setView('report')} />
+          <Button icon={Upload} label="Upload a report" onPress={() => setView('report')} />
           <View style={{ height: 8 }} />
           {mineR.length === 0 && <P muted>No reports yet. Upload blood tests, prescriptions and scans so the doctor and family see the same file.</P>}
           {mineR.map((r) => (
@@ -271,6 +270,6 @@ function AddReport({ house, parent, onDone }: { house: HouseRef; parent: ParentM
 
 const s = StyleSheet.create({
   small: { minHeight: 44, paddingHorizontal: 14, marginBottom: 6 },
-  title: { fontSize: 17, fontWeight: '700', color: C.ink, flexShrink: 1 },
+  title: { fontSize: 17, fontFamily: F.b, color: C.ink, flexShrink: 1 },
   meta: { fontSize: 13, color: C.muted },
 });

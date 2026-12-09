@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { supabase } from '../lib/supabase';
-import { Button, C, ErrorText, Field, H1, H2, P, Screen } from '../ui';
+import { Button, C, ErrorText, Field, H1, H2, P, Screen, F } from '../ui';
 
 export interface Ambulance { id: string; name: string; phone: string; district: string | null; area: string | null; kind: string; hours: string | null }
 export interface Person { full_name: string; phone: string | null; role: string }
@@ -78,6 +78,6 @@ export function EmergencyScreen({ houseId, canEditDistrict, onBack }: { houseId:
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.white, borderRadius: 16, borderWidth: 1.5, borderColor: C.line, padding: 16, marginBottom: 10 },
-  name: { fontSize: 19, fontWeight: '700', color: C.ink },
+  name: { fontSize: 19, fontFamily: F.b, color: C.ink },
   btn: { width: 52, height: 52, borderRadius: 26, backgroundColor: C.green, alignItems: 'center', justifyContent: 'center' },
 });

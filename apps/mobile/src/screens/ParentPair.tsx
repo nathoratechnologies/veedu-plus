@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, TextInput } from 'react-native';
 import { message, pairParent } from '../lib/supabase';
-import { Button, C, ErrorText, H1, Ml, P, Screen } from '../ui';
+import { Button, C, ErrorText, H1, Ml, P, Screen, F } from '../ui';
 
 export function ParentPair({ onBack }: { onBack: () => void }) {
   const [code, setCode] = useState('');
@@ -29,5 +29,5 @@ export function ParentPair({ onBack }: { onBack: () => void }) {
 
 const s = StyleSheet.create({
   code: { fontSize: 40, letterSpacing: 10, textAlign: 'center', backgroundColor: C.white, borderRadius: 18, borderWidth: 2,
-    borderColor: C.green, paddingVertical: 18, marginVertical: 20, color: C.ink, fontWeight: '700' },
+    borderColor: C.green, paddingVertical: 18, marginVertical: 20, color: C.ink, fontFamily: F.b },
 });

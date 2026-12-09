@@ -4,7 +4,8 @@ import * as Location from 'expo-location';
 import * as Speech from 'expo-speech';
 import { localParts } from '@veedu/shared';
 import { message, supabase } from '../lib/supabase';
-import { Button, C, Card, ErrorText, H2, Loading, Ml, P, Row, Screen } from '../ui';
+import { Button, C, Card, Empty, ErrorText, F, H2, ListRow, Loading, Ml, P, Row, Screen } from '../ui';
+import { Check, ChevronLeft, CircleCheck, Phone, Pill, Stethoscope, TriangleAlert, Video, Volume2 } from 'lucide-react-native';
 import { CallRow, type Ambulance, type Person } from './Emergency';
 import { VideoCall } from './VideoCall';
 
@@ -22,7 +23,7 @@ export function ParentHome({ onSignOut }: { onSignOut: () => void }) {
   const [lastCheckin, setLastCheckin] = useState<Date | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [screen, setScreen] = useState<'home' | 'thanks' | 'sos' | 'sos-sent' | 'call' | 'video'>('home');
+  const [screen, setScreen] = useState<'home' | 'thanks' | 'sos' | 'sos-sent' | 'call' | 'video' | 'meds'>('home');
   const [count, setCount] = useState(5);
   const [sosId, setSosId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -140,7 +141,7 @@ export function ParentHome({ onSignOut }: { onSignOut: () => void }) {
   if (screen === 'thanks') {
     return (
       <View style={[s.full, { backgroundColor: C.green }]}>
-        <Text style={s.tick}>✓</Text>
+        <Check size={96} color={C.white} strokeWidth={2.6} />
         <Text style={s.bigWhite}>നന്ദി, {me.display_name}!</Text>
         <Text style={s.smallWhite}>മക്കളെ അറിയിച്ചു · Your family can see it now</Text>
         <Button big kind="secondary" label="ശരി · OK" onPress={() => setScreen('home')} style={{ alignSelf: 'stretch', marginTop: 40 }} />
@@ -174,50 +175,72 @@ export function ParentHome({ onSignOut }: { onSignOut: () => void }) {
   const nowMin = Number(localParts(new Date(), TZ).time.slice(0, 2)) * 60 + Number(localParts(new Date(), TZ).time.slice(3));
   const nextDoses = meds.flatMap((m) => m.times_local.map((t) => ({ m, t: hhmm(t) })))
     .sort((a, b) => a.t.localeCompare(b.t));
+  const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+  const upcoming = nextDoses.find(({ t }) => mins(t) >= nowMin);
+  const today = new Intl.DateTimeFormat('en-IN', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+  const speak = () => Speech.speak(
+    `നമസ്കാരം ${me.display_name}. ${checkedToday ? 'ഇന്ന് സുഖമാണെന്ന് അറിയിച്ചു.' : 'സുഖമാണെങ്കിൽ പച്ച ബട്ടൺ അമർത്തുക.'}${upcoming ? ` അടുത്ത മരുന്ന് ${upcoming.t}ന് ${upcoming.m.name}.` : ''}`,
+    { language: 'ml-IN' });
+
+  if (screen === 'meds') {
+    return (
+      <Screen>
+        <Pressable onPress={() => setScreen('home')} accessibilityRole="button" style={s.back}><ChevronLeft size={22} color={C.green} /><Ml color={C.green} bold>തിരികെ · Back</Ml></Pressable>
+        <Ml size={26} color={C.ink} bold>ഇന്നത്തെ മരുന്നുകൾ</Ml>
+        <P muted>Today's medicines</P>
+        {nextDoses.length === 0 && <Empty icon={Pill} title="മരുന്നുകൾ ഒന്നും ചേർത്തിട്ടില്ല" sub="No medicines yet. Your family adds them from their app." />}
+        {nextDoses.map(({ m, t }) => {
+          const past = mins(t) < nowMin;
+          return (
+            <ListRow key={m.id + t} big icon={Pill} tone={past ? 'plain' : 'turmeric'} title={`${t}  ·  ${m.name}`} sub={m.dose ?? undefined}
+              right={past ? <CircleCheck size={26} color={C.muted} /> : undefined} />
+          );
+        })}
+      </Screen>
+    );
+  }
 
   return (
     <Screen onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} refreshing={refreshing}>
-      <Text style={s.hello}>നമസ്കാരം, {me.display_name}</Text>
+      <View style={s.head}>
+        <View style={{ flex: 1 }}>
+          <Ml size={28} color={C.ink} bold>നമസ്കാരം, {me.display_name}</Ml>
+          <Text style={s.date}>{today}</Text>
+        </View>
+        <Pressable onPress={speak} accessibilityRole="button" accessibilityLabel="Read aloud" style={s.speak}>
+          <Volume2 size={24} color={C.green} />
+        </Pressable>
+      </View>
       <ErrorText text={err} />
-      <Pressable onPress={imOk} disabled={busy} accessibilityRole="button" accessibilityLabel="I'm OK"
-        style={({ pressed }) => [s.ok, checkedToday && { backgroundColor: '#2E7D62' }, pressed && { transform: [{ scale: 0.98 }] }]}>
-        <Text style={s.okTick}>✓</Text>
-        <Text style={s.okText}>ഞാൻ സുഖമാണ്</Text>
-        <Text style={s.okSub}>{checkedToday ? 'ഇന്ന് അറിയിച്ചു · Sent today' : "I'm OK · tap once a day"}</Text>
-      </Pressable>
+      <View style={s.okRing}>
+        <Pressable onPress={imOk} disabled={busy} accessibilityRole="button" accessibilityLabel="I'm OK"
+          style={({ pressed }) => [s.ok, checkedToday && { backgroundColor: '#2E7D62' }, pressed && { transform: [{ scale: 0.97 }] }]}>
+          <Check size={64} color={C.white} strokeWidth={2.6} />
+          <Ml size={24} color={C.white} bold style={{ marginTop: 4 }}>ഞാൻ സുഖമാണ്</Ml>
+          <Text style={s.okSub}>{checkedToday ? 'ഇന്ന് അറിയിച്ചു · Sent today' : "I'm OK · tap once a day"}</Text>
+        </Pressable>
+      </View>
 
-      <H2>ഇന്നത്തെ മരുന്നുകൾ · Medicines</H2>
-      {nextDoses.length === 0 && <Card><P muted>മരുന്നുകൾ ഒന്നും ചേർത്തിട്ടില്ല. No medicines added yet.</P></Card>}
-      {nextDoses.map(({ m, t }) => {
-        const past = Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) < nowMin;
-        return (
-          <Card key={m.id + t} style={past ? { opacity: 0.6 } : undefined}>
-            <Row><Text style={s.medTime}>{t}</Text><View style={{ flex: 1 }}><Text style={s.medName}>{m.name}</Text>{m.dose ? <Text style={{ color: C.muted }}>{m.dose}</Text> : null}</View></Row>
-          </Card>
-        );
-      })}
-
+      <ListRow big icon={Pill} tone="turmeric" title="മരുന്ന് · Medicines"
+        sub={upcoming ? `അടുത്തത് ${upcoming.t} · ${upcoming.m.name}` : nextDoses.length ? 'ഇന്നത്തെ മരുന്നുകൾ കഴിഞ്ഞു · Done for today' : 'No medicines added'}
+        onPress={() => setScreen('meds')} />
       {visit && (
-        <Card style={{ backgroundColor: C.greenSoft, borderColor: C.greenSoft }}>
-          <Text style={s.medName}>ഡോക്ടറെ കാണാൻ · Doctor visit</Text>
-          <Text style={{ fontSize: 18, color: C.ink, marginTop: 4 }}>
-            {new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(visit.starts_at))}
-          </Text>
-          <Text style={{ color: C.muted, marginTop: 2 }}>
-            {visit.kind === 'home_visit' ? 'വീട്ടിൽ വരും · Home visit' : visit.kind === 'video' ? 'വീഡിയോ കോൾ · Video call' : visit.kind === 'phone' ? 'ഫോൺ · Phone call' : visit.place ?? 'Clinic'}
-            {visit.doctor_name ? ` · ${visit.doctor_name}` : ''}
-          </Text>
-        </Card>
+        <ListRow big icon={Stethoscope} title="ഡോക്ടർ · Doctor visit"
+          sub={`${new Intl.DateTimeFormat('en-IN', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(visit.starts_at))} · ${visit.kind === 'home_visit' ? 'വീട്ടിൽ വരും' : visit.kind === 'video' ? 'വീഡിയോ' : visit.kind === 'phone' ? 'ഫോൺ' : visit.place ?? 'Clinic'}`} />
       )}
+      <ListRow big icon={Phone} title="മക്കളെ വിളിക്കുക · Call family" sub={team.slice(0, 2).map((t) => t.full_name).filter(Boolean).join(', ') || undefined} onPress={() => setScreen('call')} />
+      <ListRow big icon={Video} title="വീഡിയോ കോൾ · Video call" sub="See your family" onPress={() => setScreen('video')} />
 
-      <Button big kind="secondary" label="മക്കളെ വിളിക്കുക · Call family" onPress={() => setScreen('call')} style={{ marginTop: 12 }} />
-      <Button big kind="secondary" label="വീഡിയോ കോൾ · Video call" onPress={() => setScreen('video')} style={{ marginTop: 12 }} />
-      <Button big kind="danger" label="SOS · സഹായം" onPress={() => setScreen('sos')} style={{ marginTop: 14 }} />
-      <Ml size={13}>SOS അമർത്തിയാൽ 5 സെക്കൻഡിനുള്ളിൽ റദ്ദാക്കാം.</Ml>
+      <Pressable onPress={() => setScreen('sos')} accessibilityRole="button" accessibilityLabel="SOS"
+        style={({ pressed }) => [s.sos, pressed && { opacity: 0.9 }]}>
+        <TriangleAlert size={26} color={C.white} strokeWidth={2.4} />
+        <Ml size={24} color={C.white} bold>SOS · സഹായം</Ml>
+      </Pressable>
+      <Ml size={13} style={{ textAlign: 'center', marginTop: 8 }}>SOS അമർത്തിയാൽ 5 സെക്കൻഡിനുള്ളിൽ റദ്ദാക്കാം.</Ml>
       <Pressable onLongPress={() => Alert.alert('Unlink this phone?', 'The family will need to give a new code.', [
         { text: 'Cancel', style: 'cancel' }, { text: 'Unlink', style: 'destructive', onPress: onSignOut }])}
-        accessibilityHint="Long press to unlink this phone" style={{ marginTop: 32 }}>
-        <P muted center>Veedu+ · long-press here to unlink</P>
+        accessibilityHint="Long press to unlink this phone" style={{ marginTop: 28 }}>
+        <P muted center small>Veedu+ · long-press here to unlink</P>
       </Pressable>
     </Screen>
   );
@@ -225,18 +248,23 @@ export function ParentHome({ onSignOut }: { onSignOut: () => void }) {
 
 const s = StyleSheet.create({
   full: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
-  bigWhite: { color: C.white, fontSize: 34, fontWeight: '800', textAlign: 'center' },
+  bigWhite: { color: C.white, fontSize: 34, fontFamily: F.x, textAlign: 'center' },
   smallWhite: { color: '#FCE9E6', fontSize: 17, textAlign: 'center', marginTop: 10 },
-  tick: { color: C.white, fontSize: 90, fontWeight: '800' },
-  hello: { fontSize: 28, fontWeight: '800', color: C.ink, marginTop: 12, marginBottom: 18 },
-  ok: { alignSelf: 'center', width: 260, height: 260, borderRadius: 130, backgroundColor: C.green, alignItems: 'center', justifyContent: 'center',
-    borderWidth: 10, borderColor: C.greenSoft },
-  okTick: { color: C.white, fontSize: 56, fontWeight: '800' },
-  okText: { color: C.white, fontSize: 26, fontWeight: '800' },
+  tick: { color: C.white, fontSize: 90, fontFamily: F.x },
+  hello: { fontSize: 28, fontFamily: F.x, color: C.ink, marginTop: 12, marginBottom: 18 },
+  head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: 8 },
+  date: { fontSize: 15, fontFamily: F.r, color: C.muted },
+  speak: { width: 48, height: 48, borderRadius: 24, backgroundColor: C.greenSoft, alignItems: 'center', justifyContent: 'center' },
+  okRing: { alignSelf: 'center', padding: 12, borderRadius: 999, backgroundColor: C.greenSoft, marginVertical: 22 },
+  ok: { width: 240, height: 240, borderRadius: 120, backgroundColor: C.green, alignItems: 'center', justifyContent: 'center' },
+  sos: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: C.red, minHeight: 72, borderRadius: 20, marginTop: 14 },
+  back: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 10, minHeight: 44 },
+  okTick: { color: C.white, fontSize: 56, fontFamily: F.x },
+  okText: { color: C.white, fontSize: 26, fontFamily: F.x },
   okSub: { color: '#D6E9E1', fontSize: 14, marginTop: 6, textAlign: 'center', paddingHorizontal: 16 },
-  medTime: { fontSize: 20, fontWeight: '800', color: C.green, width: 64 },
-  medName: { fontSize: 18, fontWeight: '700', color: C.ink },
+  medTime: { fontSize: 20, fontFamily: F.x, color: C.green, width: 64 },
+  medName: { fontSize: 18, fontFamily: F.b, color: C.ink },
   callRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.white, borderRadius: 18, padding: 18, marginBottom: 12, borderWidth: 1, borderColor: C.line },
-  callName: { fontSize: 20, fontWeight: '700', color: C.ink },
+  callName: { fontSize: 20, fontFamily: F.b, color: C.ink },
   callBtn: { width: 60, height: 60, borderRadius: 30, backgroundColor: C.green, alignItems: 'center', justifyContent: 'center' },
 });

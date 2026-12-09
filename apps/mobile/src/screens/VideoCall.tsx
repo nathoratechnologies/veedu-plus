@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AudioSession, LiveKitRoom, VideoTrack, isTrackReference, useLocalParticipant, useTracks } from '@livekit/react-native';
 import { Track } from 'livekit-client';
 import { message, supabase } from '../lib/supabase';
-import { Button, C, P } from '../ui';
+import { Button, C, P, F } from '../ui';
 
 export type Channel = 'family' | 'doctor';
 
@@ -88,7 +88,7 @@ function Round({ label, onPress, danger }: { label: string; onPress: () => void;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
       style={({ pressed }) => [s.round, danger && { backgroundColor: C.red }, pressed && { opacity: 0.8 }]}>
-      <Text style={{ color: C.white, fontWeight: '700', fontSize: 14, textAlign: 'center' }}>{label}</Text>
+      <Text style={{ color: C.white, fontFamily: F.b, fontSize: 14, textAlign: 'center' }}>{label}</Text>
     </Pressable>
   );
 }
@@ -96,7 +96,7 @@ function Round({ label, onPress, danger }: { label: string; onPress: () => void;
 const s = StyleSheet.create({
   full: { flex: 1, backgroundColor: '#111', alignItems: 'center', justifyContent: 'center', paddingTop: 40 },
   white: { color: C.white, fontSize: 18, textAlign: 'center' },
-  name: { position: 'absolute', left: 12, bottom: 12, color: C.white, fontWeight: '700', backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
+  name: { position: 'absolute', left: 12, bottom: 12, color: C.white, fontFamily: F.b, backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
   pip: { position: 'absolute', right: 16, top: 56, width: 110, height: 160, borderRadius: 12, overflow: 'hidden', borderWidth: 2, borderColor: C.white },
   bar: { flexDirection: 'row', gap: 18, paddingVertical: 24, paddingBottom: 40 },
   round: { width: 78, height: 78, borderRadius: 39, backgroundColor: '#333', alignItems: 'center', justifyContent: 'center', padding: 6 },

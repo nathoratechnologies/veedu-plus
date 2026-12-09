@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { HouseRef } from '../App';
 import { message, supabase } from '../lib/supabase';
-import { Badge, Button, C, Card, ErrorText, H1, P, Row, Screen } from '../ui';
+import { Badge, Button, C, Card, ErrorText, H1, P, Row, Screen, F } from '../ui';
 import { Setup } from './Setup';
 import { CareHome } from './CareHome';
 
@@ -66,4 +66,4 @@ export function DoctorHome({ onSignOut }: { onSignOut: () => void }) {
   );
 }
 
-const s = StyleSheet.create({ name: { fontSize: 18, fontWeight: '700', color: C.ink, flexShrink: 1 } });
+const s = StyleSheet.create({ name: { fontSize: 18, fontFamily: F.b, color: C.ink, flexShrink: 1 } });
