@@ -5,6 +5,8 @@ import * as Speech from 'expo-speech';
 import { localParts } from '@veedu/shared';
 import { message, supabase } from '../lib/supabase';
 import { Button, C, Card, ErrorText, H2, Loading, Ml, P, Row, Screen } from '../ui';
+import { CallRow, type Ambulance, type Person } from './Emergency';
+import { VideoCall } from './VideoCall';
 
 interface ParentRow { id: string; display_name: string; house_id: string }
 interface Med { id: string; name: string; dose: string | null; times_local: string[] }
@@ -20,10 +22,12 @@ export function ParentHome({ onSignOut }: { onSignOut: () => void }) {
   const [lastCheckin, setLastCheckin] = useState<Date | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [screen, setScreen] = useState<'home' | 'thanks' | 'sos' | 'sos-sent' | 'call'>('home');
+  const [screen, setScreen] = useState<'home' | 'thanks' | 'sos' | 'sos-sent' | 'call' | 'video'>('home');
   const [count, setCount] = useState(5);
   const [sosId, setSosId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [team, setTeam] = useState<Person[]>([]);
+  const [amb, setAmb] = useState<Ambulance[]>([]);
   const [visit, setVisit] = useState<{ starts_at: string; kind: string; doctor_name: string | null; place: string | null } | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -42,6 +46,9 @@ export function ParentHome({ onSignOut }: { onSignOut: () => void }) {
         .gte('starts_at', new Date(Date.now() - 3600_000).toISOString()).order('starts_at').limit(1),
     ]);
     setVisit(a.data?.[0] ?? null);
+    const [t, am] = await Promise.all([supabase.rpc('parent_team'), supabase.rpc('nearby_ambulances')]);
+    setTeam((t.data ?? []) as Person[]);
+    setAmb(((am.data ?? []) as Ambulance[]).filter((x) => x.phone !== '108'));
     setMeds((m.data ?? []) as Med[]);
     setContacts((c.data ?? []) as Contact[]);
     setLastCheckin(k.data?.[0] ? new Date(k.data[0].checked_at) : null);
@@ -84,10 +91,10 @@ export function ParentHome({ onSignOut }: { onSignOut: () => void }) {
       const { data } = await supabase.rpc('start_sos', { p_lat: lat, p_lng: lng });
       setSosId((data as string) ?? null);
       setScreen('sos-sent');
-      const first = contacts[0]?.phone ?? '112';
+      const first = contacts[0]?.phone ?? team[0]?.phone ?? '108';
       Linking.openURL(`tel:${first.replace(/\s/g, '')}`);
     })();
-  }, [screen, count, contacts]);
+  }, [screen, count, contacts, team]);
 
   async function imSafe() {
     if (sosId) await supabase.rpc('end_sos', { p_sos: sosId, p_status: 'resolved' });
@@ -106,12 +113,13 @@ export function ParentHome({ onSignOut }: { onSignOut: () => void }) {
     );
   }
 
+  if (screen === 'video') return <VideoCall houseId={me.house_id} channel="family" announce={false} onEnd={() => setScreen('home')} />;
   if (screen === 'sos') {
     return (
       <View style={[s.full, { backgroundColor: C.red }]}>
         <Text style={s.bigWhite}>സഹായം വിളിക്കുന്നു</Text>
         <Text style={[s.bigWhite, { fontSize: 120 }]}>{Math.max(count, 0)}</Text>
-        <Text style={s.smallWhite}>Calling {contacts[0]?.name ?? '112'} and alerting the family</Text>
+        <Text style={s.smallWhite}>Calling {contacts[0]?.name ?? team[0]?.full_name ?? 'ambulance 108'} and alerting the family</Text>
         <Button big kind="secondary" label="റദ്ദാക്കുക · Cancel" onPress={() => setScreen('home')} style={{ alignSelf: 'stretch', marginTop: 40 }} />
       </View>
     );
@@ -121,7 +129,11 @@ export function ParentHome({ onSignOut }: { onSignOut: () => void }) {
       <View style={[s.full, { backgroundColor: C.red }]}>
         <Text style={s.bigWhite}>സഹായം വരുന്നു</Text>
         <Text style={s.smallWhite}>Your family has been alerted.</Text>
-        <Button big kind="secondary" label="ഞാൻ സുരക്ഷിതനാണ് · I'm safe" onPress={imSafe} style={{ alignSelf: 'stretch', marginTop: 40 }} />
+        <View style={{ alignSelf: 'stretch', marginTop: 24 }}>
+          <CallRow title="ആംബുലൻസ് · Ambulance 108" phone="108" danger />
+          {team.slice(0, 3).map((p, i) => <CallRow key={i} title={p.full_name || (p.role === 'nurse' ? 'Home nurse' : 'Family')} sub={p.role === 'nurse' ? 'ഹോം നഴ്സ് · Home nurse' : p.role === 'doctor' ? 'Doctor' : 'മക്കൾ · Family'} phone={p.phone!} />)}
+        </View>
+        <Button big kind="secondary" label="ഞാൻ സുരക്ഷിതനാണ് · I'm safe" onPress={imSafe} style={{ alignSelf: 'stretch', marginTop: 16 }} />
       </View>
     );
   }
@@ -139,7 +151,8 @@ export function ParentHome({ onSignOut }: { onSignOut: () => void }) {
     return (
       <Screen>
         <H2>ആരെ വിളിക്കണം? · Who to call</H2>
-        {contacts.length === 0 && <P muted>No numbers added yet. Your family can add them in their app.</P>}
+        {contacts.length === 0 && team.length === 0 && <P muted>No numbers added yet. Your family can add them in their app.</P>}
+        {team.map((p, i) => <CallRow key={`t${i}`} title={p.full_name || 'Family'} sub={p.role === 'nurse' ? 'ഹോം നഴ്സ് · Home nurse' : p.role === 'doctor' ? 'ഡോക്ടർ · Doctor' : 'മക്കൾ · Family'} phone={p.phone!} />)}
         {contacts.map((c) => (
           <Pressable key={c.id} onPress={() => Linking.openURL(`tel:${c.phone.replace(/\s/g, '')}`)} accessibilityRole="button"
             accessibilityLabel={`Call ${c.name}`} style={s.callRow}>
@@ -150,6 +163,9 @@ export function ParentHome({ onSignOut }: { onSignOut: () => void }) {
             <View style={s.callBtn}><Text style={{ color: C.white, fontSize: 22 }}>☎</Text></View>
           </Pressable>
         ))}
+        <H2>ആംബുലൻസ് · Ambulance</H2>
+        <CallRow title="Ambulance 108" sub="Free, 24 hours" phone="108" danger />
+        {amb.map((a) => <CallRow key={a.id} title={a.name} sub={a.area ?? a.district ?? undefined} phone={a.phone} />)}
         <Button kind="ghost" label="തിരികെ · Back" onPress={() => setScreen('home')} />
       </Screen>
     );
@@ -195,6 +211,7 @@ export function ParentHome({ onSignOut }: { onSignOut: () => void }) {
       )}
 
       <Button big kind="secondary" label="മക്കളെ വിളിക്കുക · Call family" onPress={() => setScreen('call')} style={{ marginTop: 12 }} />
+      <Button big kind="secondary" label="വീഡിയോ കോൾ · Video call" onPress={() => setScreen('video')} style={{ marginTop: 12 }} />
       <Button big kind="danger" label="SOS · സഹായം" onPress={() => setScreen('sos')} style={{ marginTop: 14 }} />
       <Ml size={13}>SOS അമർത്തിയാൽ 5 സെക്കൻഡിനുള്ളിൽ റദ്ദാക്കാം.</Ml>
       <Pressable onLongPress={() => Alert.alert('Unlink this phone?', 'The family will need to give a new code.', [

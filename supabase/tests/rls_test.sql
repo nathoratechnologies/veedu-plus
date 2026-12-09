@@ -205,3 +205,29 @@ select pg_temp.check((select count(*) from doctor_patients()) = 0, 'outsider has
 select pg_temp.check((select count(*) from house_team(current_setting('t.house')::uuid)) = 0, 'outsider sees no team');
 reset role;
 \echo ALL DOCTOR TESTS PASSED
+
+-- Emergency: ambulances and the parent's call list
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select set_config('request.jwt.claims', '{"email":"rahul@example.com"}', false);
+do $$ begin
+  insert into ambulances (name, phone) values ('Fake', '999');
+  raise exception 'FAIL: non-admin added ambulance';
+exception when insufficient_privilege then raise notice 'PASS: only admin adds ambulances'; end $$;
+select set_house_district(current_setting('t.house')::uuid, 'Ernakulam');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select set_config('request.jwt.claims', '{"email":"nathoratechnologies@gmail.com"}', false);
+insert into ambulances (name, phone, district, kind) values ('EKM Private Ambulance', '+91 98470 33333', 'Ernakulam', 'private');
+insert into ambulances (name, phone, district) values ('Thrissur Ambulance', '+91 98470 44444', 'Thrissur');
+select set_config('request.jwt.claims', '{}', false);
+select pg_temp.check((select count(*) from nearby_ambulances(current_setting('t.house')::uuid)) = 2, 'family sees state + district ambulances');
+reset role;
+update profiles set phone = '+91 98470 55555' where id = '00000000-0000-0000-0000-0000000000ee';
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+select pg_temp.check((select count(*) from nearby_ambulances()) = 2, 'parent sees nearby ambulances');
+select pg_temp.check((select role from parent_team() limit 1) = 'nurse', 'parent call list starts with nurse');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select pg_temp.check((select count(*) from nearby_ambulances(current_setting('t.house')::uuid)) = 0, 'outsider gets nothing for another house');
+reset role;
+\echo ALL EMERGENCY TESTS PASSED

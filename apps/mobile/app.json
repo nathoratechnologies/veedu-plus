@@ -2,14 +2,18 @@
   "expo": {
     "name": "Veedu+",
     "slug": "veedu-plus",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "backgroundColor": "#FAF6F0",
     "android": {
       "package": "in.nathora.veeduplus",
       "permissions": [
-        "ACCESS_FINE_LOCATION"
+        "ACCESS_FINE_LOCATION",
+        "CAMERA",
+        "RECORD_AUDIO",
+        "MODIFY_AUDIO_SETTINGS",
+        "BLUETOOTH_CONNECT"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -21,7 +25,12 @@
       "bundleIdentifier": "in.nathora.veeduplus",
       "supportsTablet": false,
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Your location is shared with your family only when you press SOS."
+        "NSLocationWhenInUseUsageDescription": "Your location is shared with your family only when you press SOS.",
+        "NSCameraUsageDescription": "Veedu+ uses the camera for video calls with your family and doctor.",
+        "NSMicrophoneUsageDescription": "Veedu+ uses the microphone for calls with your family and doctor.",
+        "UIBackgroundModes": [
+          "audio"
+        ]
       }
     },
     "plugins": [
@@ -30,7 +39,10 @@
         {
           "locationWhenInUsePermission": "Your location is shared with your family only when you press SOS."
         }
-      ]
+      ],
+      "@livekit/react-native-expo-plugin",
+      "@config-plugins/react-native-webrtc",
+      "expo-document-picker"
     ],
     "icon": "./assets/icon.png",
     "splash": {

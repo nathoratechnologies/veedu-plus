@@ -5,6 +5,8 @@ import type { HouseRef } from '../App';
 import { message, supabase, type Mode } from '../lib/supabase';
 import { ChatTab } from './Chat';
 import { HealthTab } from './Health';
+import { EmergencyScreen } from './Emergency';
+import { VideoCall, type Channel } from './VideoCall';
 import { Badge, Button, C, Card, ErrorText, Field, H1, H2, P, Row, Screen } from '../ui';
 
 const TZ = 'Asia/Kolkata';
@@ -58,6 +60,8 @@ function HomeTab({ mode, house, onBack }: { mode: Mode; house: HouseRef; onBack?
   const [refreshing, setRefreshing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [meds, setMeds] = useState<HomeParent | null>(null);
+  const [emergency, setEmergency] = useState(false);
+  const [video, setVideo] = useState<Channel | null>(null);
 
   const load = useCallback(async () => {
     const [{ data, error }, det, tm] = await Promise.all([
@@ -73,6 +77,8 @@ function HomeTab({ mode, house, onBack }: { mode: Mode; house: HouseRef; onBack?
 
   useEffect(() => { load(); const t = setInterval(load, 30_000); return () => clearInterval(t); }, [load]);
 
+  if (video) return <VideoCall houseId={house.house_id} channel={video} announce onEnd={() => setVideo(null)} />;
+  if (emergency) return <EmergencyScreen houseId={house.house_id} canEditDistrict={mode === 'family'} onBack={() => setEmergency(false)} />;
   if (adding) return <AddParent house={house} onDone={() => { setAdding(false); load(); }} />;
   if (meds) return <Medicines house={house} parent={meds} onBack={() => setMeds(null)} />;
 
@@ -89,6 +95,11 @@ function HomeTab({ mode, house, onBack }: { mode: Mode; house: HouseRef; onBack?
       <P muted>{house.name}{house.place ? `, ${house.place}` : ''}{mode === 'nurse' ? ' · Home nurse' : mode === 'doctor' ? ' · Family doctor' : ''}</P>
       <H1>{hi}</H1>
       <ErrorText text={err} />
+      <Button kind="danger" label="Emergency: ambulance and calls" onPress={() => setEmergency(true)} style={{ marginBottom: 10 }} />
+      <Row style={{ marginBottom: 12 }}>
+        {mode !== 'doctor' && <Button kind="secondary" label="Video call family" onPress={() => setVideo('family')} style={{ flex: 1 }} />}
+        <Button kind="secondary" label={mode === 'doctor' ? 'Video call the family' : 'Video call doctor'} onPress={() => setVideo('doctor')} style={{ flex: 1 }} />
+      </Row>
       <Contacts team={team} mode={mode} />
       {rows === null && <P muted>Loading…</P>}
       {rows !== null && rows.length === 0 && (

@@ -30,3 +30,11 @@ td { padding: 10px 10px 10px 0; border-top: 1px solid var(--line); vertical-alig
 select { min-height: 36px; border: 1px solid var(--line); border-radius: 8px; padding: 0 8px; font: inherit; background: #fff; }
 select.st.active { color: var(--green); font-weight: 700; } select.st.past_due { color: var(--red); font-weight: 700; }
 @media (max-width: 600px) { .amain { padding: 14px; } .ahead { padding: 12px 14px; } }
+
+.amb-form { margin-bottom: 16px; display: grid; gap: 10px; }
+.amb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.amb-grid label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.amb-grid input { min-height: 40px; border: 1.5px solid var(--line); border-radius: 8px; padding: 0 10px; font: inherit; font-size: 15px; color: inherit; }
+.amb-form button.primary { justify-self: start; min-height: 40px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--green); color: #fff; font-weight: 700; cursor: pointer; }
+.amb-form .err { color: var(--red); margin: 0; }
+button.link { background: none; border: 0; color: var(--green); font-weight: 700; cursor: pointer; padding: 4px; }

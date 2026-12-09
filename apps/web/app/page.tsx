@@ -75,7 +75,7 @@ function Panel({ email }: { email: string }) {
   const [users, setUsers] = useState<UserRow[]>([]);
   const [denied, setDenied] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [tab, setTab] = useState<'houses' | 'users'>('houses');
+  const [tab, setTab] = useState<'houses' | 'users' | 'ambulances'>('houses');
 
   const load = useCallback(async () => {
     const [o, h, u] = await Promise.all([supabase.rpc('admin_overview'), supabase.rpc('admin_houses'), supabase.rpc('admin_users')]);
@@ -125,8 +125,9 @@ function Panel({ email }: { email: string }) {
             <nav className="tabs" aria-label="Tables">
               <button className={tab === 'houses' ? 'on' : ''} onClick={() => setTab('houses')} aria-pressed={tab === 'houses'}>Families and subscriptions ({houses.length})</button>
               <button className={tab === 'users' ? 'on' : ''} onClick={() => setTab('users')} aria-pressed={tab === 'users'}>Users ({users.length})</button>
+              <button className={tab === 'ambulances' ? 'on' : ''} onClick={() => setTab('ambulances')} aria-pressed={tab === 'ambulances'}>Ambulances</button>
             </nav>
-            {tab === 'houses' ? (
+            {tab === 'ambulances' ? <Ambulances /> : tab === 'houses' ? (
               <div className="card scroll">
                 <table>
                   <thead><tr><th scope="col">House</th><th scope="col">Owner</th><th scope="col" className="num">Family</th><th scope="col" className="num">Parents (linked)</th><th scope="col">Last check-in</th><th scope="col">Plan</th><th scope="col">Status</th><th scope="col">Trial ends</th></tr></thead>
@@ -175,4 +176,61 @@ function Panel({ email }: { email: string }) {
 
 function Stat({ label, value, alert }: { label: string; value: string | number; alert?: boolean }) {
   return <div className={`card stat${alert ? ' alert' : ''}`}><span>{label}</span><strong>{value}</strong></div>;
+}
+
+interface Amb { id: string; name: string; phone: string; district: string | null; area: string | null; kind: string; hours: string | null; active: boolean }
+
+function Ambulances() {
+  const [rows, setRows] = useState<Amb[]>([]);
+  const [f, setF] = useState({ name: '', phone: '', district: '', area: '', kind: 'private', hours: '24 hours' });
+  const [err, setErr] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from('ambulances').select('*').order('district', { nullsFirst: true }).order('area').order('name');
+    if (error) setErr(error.message); else setRows((data ?? []) as Amb[]);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  async function add(e: React.FormEvent) {
+    e.preventDefault(); setErr(null);
+    const { error } = await supabase.from('ambulances').insert({
+      name: f.name.trim(), phone: f.phone.trim(), district: f.district.trim() || null, area: f.area.trim() || null, kind: f.kind, hours: f.hours.trim() || null,
+    });
+    if (error) setErr(/check/i.test(error.message) ? 'Check the phone number (digits, spaces and + only).' : error.message);
+    else { setF({ ...f, name: '', phone: '', area: '' }); load(); }
+  }
+  async function toggle(a: Amb) {
+    const { error } = await supabase.from('ambulances').update({ active: !a.active }).eq('id', a.id);
+    if (error) setErr(error.message); else load();
+  }
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
+  return (
+    <>
+      <form className="card amb-form" onSubmit={add}>
+        <strong>Add an ambulance number</strong>
+        <p className="muted small">Families see numbers for their district. Leave district empty for numbers that work across Kerala. Area (town) puts it at the top for houses in that town.</p>
+        <div className="amb-grid">
+          <label>Name<input required value={f.name} onChange={set('name')} placeholder="Aluva Co-op Hospital ambulance" /></label>
+          <label>Phone<input required value={f.phone} onChange={set('phone')} placeholder="+91 484 262 0000" /></label>
+          <label>District<input value={f.district} onChange={set('district')} placeholder="Ernakulam" /></label>
+          <label>Area / town<input value={f.area} onChange={set('area')} placeholder="Aluva" /></label>
+          <label>Type<select value={f.kind} onChange={set('kind')}><option value="government">government</option><option value="hospital">hospital</option><option value="private">private</option></select></label>
+          <label>Hours<input value={f.hours} onChange={set('hours')} /></label>
+        </div>
+        {err && <p className="err">{err}</p>}
+        <button className="primary" type="submit">Add</button>
+      </form>
+      <div className="card scroll">
+        <table>
+          <thead><tr><th scope="col">Name</th><th scope="col">Phone</th><th scope="col">District</th><th scope="col">Area</th><th scope="col">Type</th><th scope="col">Hours</th><th scope="col">Shown</th></tr></thead>
+          <tbody>
+            {rows.map((a) => (
+              <tr key={a.id} className={a.active ? '' : 'muted'}>
+                <td><strong>{a.name}</strong></td><td className="nowrap">{a.phone}</td><td>{a.district ?? 'All Kerala'}</td><td>{a.area ?? ''}</td><td>{a.kind}</td><td>{a.hours ?? ''}</td>
+                <td><button className="link" onClick={() => toggle(a)}>{a.active ? 'Hide' : 'Show'}</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
 }
