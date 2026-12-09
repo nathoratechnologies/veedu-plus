@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { billStatus, checkinStatus, daysUntil, type CheckinStatus } from '@veedu/shared';
+import { billStatus, checkinStatus, daysUntil, localParts, type CheckinStatus } from '@veedu/shared';
 import { Shell } from '../../components/Shell';
 import { demoBills, demoHouse, demoParents } from '../../lib/demo';
 import { greeting, plural, rupees, shortDate } from '../../lib/format';
@@ -26,7 +26,7 @@ export default function Dashboard() {
     .sort((a, b) => ORDER[a.st] - ORDER[b.st]);
   const bills = demoBills(now).map((b) => ({ ...b, st: billStatus(now, b.due_date, b.paid_at, tz), d: daysUntil(now, b.due_date, tz) }));
   const overdue = bills.filter((b) => b.st === 'overdue');
-  const month = now.toISOString().slice(0, 7);
+  const month = localParts(now, tz).date.slice(0, 7);
   const dueThisMonth = bills
     .filter((b) => b.st !== 'overdue' && b.st !== 'paid' && b.due_date.slice(0, 7) === month)
     .reduce((s, b) => s + (b.amount_inr ?? 0), 0);
