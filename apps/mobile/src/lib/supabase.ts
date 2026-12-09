@@ -6,12 +6,12 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { storage: AsyncStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
 });
 
-export type Mode = 'parent' | 'family' | 'nurse';
+export type Mode = 'parent' | 'family' | 'nurse' | 'doctor';
 const MODE_KEY = 'veedu.mode';
 
 export async function savedMode(): Promise<Mode | null> {
   const m = await AsyncStorage.getItem(MODE_KEY);
-  return m === 'parent' || m === 'family' || m === 'nurse' ? m : null;
+  return m === 'parent' || m === 'family' || m === 'nurse' || m === 'doctor' ? m : null;
 }
 export const saveMode = (m: Mode | null) => (m ? AsyncStorage.setItem(MODE_KEY, m) : AsyncStorage.removeItem(MODE_KEY));
 
@@ -22,6 +22,7 @@ export function message(e: unknown): string {
   if (/invalid login/i.test(raw)) return 'Email or password is wrong.';
   if (/not confirmed/i.test(raw)) return 'Please open the email we sent and confirm your address first.';
   if (/invalid or expired|wrong or expired/i.test(raw)) return 'That code is wrong or has expired. Ask for a new one.';
+  if (/phone number looks wrong/i.test(raw)) return 'The phone number looks wrong. Use digits only, like +91 98470 00000.';
   if (/already registered/i.test(raw)) return 'This email already has an account. Sign in instead.';
   return raw || 'Something went wrong. Please try again.';
 }

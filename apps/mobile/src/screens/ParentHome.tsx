@@ -24,6 +24,7 @@ export function ParentHome({ onSignOut }: { onSignOut: () => void }) {
   const [count, setCount] = useState(5);
   const [sosId, setSosId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [visit, setVisit] = useState<{ starts_at: string; kind: string; doctor_name: string | null; place: string | null } | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const load = useCallback(async () => {
@@ -33,11 +34,14 @@ export function ParentHome({ onSignOut }: { onSignOut: () => void }) {
     if (error) { setErr(message(error)); setMe(null); return; }
     setMe(p);
     if (!p) return;
-    const [m, c, k] = await Promise.all([
+    const [m, c, k, a] = await Promise.all([
       supabase.from('medicines').select('id, name, dose, times_local').eq('parent_id', p.id).eq('active', true),
       supabase.from('sos_contacts').select('id, name, relation, phone').eq('parent_id', p.id).order('priority'),
       supabase.from('checkins').select('checked_at').eq('parent_id', p.id).order('checked_at', { ascending: false }).limit(1),
+      supabase.from('appointments').select('starts_at, kind, doctor_name, place').eq('parent_id', p.id).eq('status', 'confirmed')
+        .gte('starts_at', new Date(Date.now() - 3600_000).toISOString()).order('starts_at').limit(1),
     ]);
+    setVisit(a.data?.[0] ?? null);
     setMeds((m.data ?? []) as Med[]);
     setContacts((c.data ?? []) as Contact[]);
     setLastCheckin(k.data?.[0] ? new Date(k.data[0].checked_at) : null);
@@ -176,6 +180,19 @@ export function ParentHome({ onSignOut }: { onSignOut: () => void }) {
           </Card>
         );
       })}
+
+      {visit && (
+        <Card style={{ backgroundColor: C.greenSoft, borderColor: C.greenSoft }}>
+          <Text style={s.medName}>ഡോക്ടറെ കാണാൻ · Doctor visit</Text>
+          <Text style={{ fontSize: 18, color: C.ink, marginTop: 4 }}>
+            {new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(visit.starts_at))}
+          </Text>
+          <Text style={{ color: C.muted, marginTop: 2 }}>
+            {visit.kind === 'home_visit' ? 'വീട്ടിൽ വരും · Home visit' : visit.kind === 'video' ? 'വീഡിയോ കോൾ · Video call' : visit.kind === 'phone' ? 'ഫോൺ · Phone call' : visit.place ?? 'Clinic'}
+            {visit.doctor_name ? ` · ${visit.doctor_name}` : ''}
+          </Text>
+        </Card>
+      )}
 
       <Button big kind="secondary" label="മക്കളെ വിളിക്കുക · Call family" onPress={() => setScreen('call')} style={{ marginTop: 12 }} />
       <Button big kind="danger" label="SOS · സഹായം" onPress={() => setScreen('sos')} style={{ marginTop: 14 }} />

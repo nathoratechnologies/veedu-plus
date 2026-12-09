@@ -5,7 +5,7 @@ import type { Session } from '@supabase/supabase-js';
 import { Logo } from '../components/Logo';
 import { supabase } from '../lib/supabase';
 
-interface Overview { users: number; family_users: number; nurses: number; parent_devices: number; houses: number; parents: number; checkins_today: number; open_sos: number; subs: Record<string, number> }
+interface Overview { users: number; family_users: number; nurses: number; doctors?: number; parent_devices: number; houses: number; parents: number; checkins_today: number; open_sos: number; subs: Record<string, number> }
 interface HouseRow { house_id: string; name: string; place: string | null; created_at: string; owner_email: string | null; members: number; parents: number; paired: number; last_checkin: string | null; plan: string; status: string; trial_ends_on: string }
 interface UserRow { user_id: string; email: string; kind: string; houses: number; created_at: string; last_sign_in_at: string | null }
 
@@ -63,7 +63,7 @@ function Login() {
         {err && <p className="err" role="alert">{err}</p>}
         <button className="btn" disabled={busy}>{busy ? 'Please wait…' : isNew ? 'Create account' : 'Sign in'}</button>
         <button type="button" className="btn ghost" onClick={() => { setIsNew(!isNew); setErr(null); }}>{isNew ? 'I already have an account' : 'Create an account'}</button>
-        <p className="muted small">Only admin emails can open this panel. Families and nurses use the Veedu+ app.</p>
+        <p className="muted small">Only admin emails can open this panel. Families, nurses and doctors use the Veedu+ app.</p>
       </form>
     </main>
   );
@@ -115,6 +115,7 @@ function Panel({ email }: { email: string }) {
               <Stat label="Families (houses)" value={ov.houses} />
               <Stat label="Family accounts" value={ov.family_users} />
               <Stat label="Home nurses" value={ov.nurses ?? 0} />
+              <Stat label="Doctors" value={ov.doctors ?? 0} />
               <Stat label="Parents / phones linked" value={`${ov.parents} / ${ov.parent_devices}`} />
               <Stat label="Check-ins today" value={ov.checkins_today} />
               <Stat label="Open SOS" value={ov.open_sos} alert={ov.open_sos > 0} />

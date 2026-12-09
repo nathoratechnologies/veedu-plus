@@ -4,10 +4,12 @@ import { billStatus, checkinStatus, daysUntil, localParts, type CheckinStatus } 
 import type { HouseRef } from '../App';
 import { message, supabase, type Mode } from '../lib/supabase';
 import { ChatTab } from './Chat';
+import { HealthTab } from './Health';
 import { Badge, Button, C, Card, ErrorText, Field, H1, H2, P, Row, Screen } from '../ui';
 
 const TZ = 'Asia/Kolkata';
-type Tab = 'home' | 'updates' | 'chat' | 'bills' | 'team';
+type Tab = 'home' | 'health' | 'updates' | 'chat' | 'bills' | 'team';
+interface TeamMember { user_id: string; full_name: string; phone: string | null; role: string }
 
 interface HomeParent { parent_id: string; display_name: string; full_name: string; checkin_due_local: string; paired: boolean; last_checkin: string | null; open_sos: string | null }
 interface ParentDetail { id: string; phone: string | null }
@@ -17,20 +19,21 @@ const fmtDay = (iso: string) => new Intl.DateTimeFormat('en-IN', { timeZone: TZ,
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const shortDate = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
 
-export function CareHome({ mode, house, onSignOut }: { mode: Mode; house: HouseRef; onSignOut: () => void }) {
+export function CareHome({ mode, house, onSignOut, onBack }: { mode: Mode; house: HouseRef; onSignOut: () => void; onBack?: () => void }) {
   const [tab, setTab] = useState<Tab>('home');
   const tabs: { k: Tab; label: string }[] = [
-    { k: 'home', label: 'Home' }, { k: 'updates', label: 'Updates' }, { k: 'chat', label: 'Chat' },
-    ...(mode === 'family' ? [{ k: 'bills' as Tab, label: 'Bills' }] : []), { k: 'team', label: 'Team' },
+    { k: 'home', label: 'Home' }, { k: 'health', label: 'Health' }, { k: 'updates', label: 'Updates' }, { k: 'chat', label: 'Chat' },
+    ...(mode === 'family' ? [{ k: 'bills' as Tab, label: 'Bills' }] : []), { k: 'team', label: mode === 'doctor' ? 'Family' : 'Team' },
   ];
   return (
     <View style={{ flex: 1, backgroundColor: C.cream }}>
       <View style={{ flex: 1 }}>
-        {tab === 'home' && <HomeTab mode={mode} house={house} />}
-        {tab === 'updates' && <UpdatesTab house={house} />}
-        {tab === 'chat' && <ChatTab house={house} />}
+        {tab === 'home' && <HomeTab mode={mode} house={house} onBack={onBack} />}
+        {tab === 'health' && <HealthTab mode={mode} house={house} />}
+        {tab === 'updates' && <UpdatesTab mode={mode} house={house} />}
+        {tab === 'chat' && <ChatTab house={house} mode={mode} />}
         {tab === 'bills' && <BillsTab house={house} />}
-        {tab === 'team' && <TeamTab mode={mode} house={house} onSignOut={onSignOut} />}
+        {tab === 'team' && <TeamTab mode={mode} house={house} onSignOut={onSignOut} onBack={onBack} />}
       </View>
       <View style={s.tabbar} accessibilityRole="tablist">
         {tabs.map((t) => (
@@ -44,19 +47,25 @@ export function CareHome({ mode, house, onSignOut }: { mode: Mode; house: HouseR
 }
 
 /* ---------- Home ---------- */
-function HomeTab({ mode, house }: { mode: Mode; house: HouseRef }) {
+function HomeTab({ mode, house, onBack }: { mode: Mode; house: HouseRef; onBack?: () => void }) {
   const [rows, setRows] = useState<HomeParent[] | null>(null);
+  const [team, setTeam] = useState<TeamMember[]>([]);
   const [phones, setPhones] = useState<Record<string, string | null>>({});
+  const [myPhone, setMyPhone] = useState('');
+  const [me, setMe] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [meds, setMeds] = useState<HomeParent | null>(null);
 
   const load = useCallback(async () => {
-    const [{ data, error }, det] = await Promise.all([
+    const [{ data, error }, det, tm] = await Promise.all([
       supabase.rpc('family_home', { p_house: house.house_id }),
       supabase.from('parents').select('id, phone').eq('house_id', house.house_id),
+      supabase.rpc('house_team', { p_house: house.house_id }),
     ]);
+    setTeam((tm.data ?? []) as TeamMember[]);
     if (error) setErr(message(error)); else setErr(null);
     setRows((data ?? []) as HomeParent[]);
     setPhones(Object.fromEntries(((det.data ?? []) as ParentDetail[]).map((p) => [p.id, p.phone])));
@@ -76,9 +85,11 @@ function HomeTab({ mode, house }: { mode: Mode; house: HouseRef }) {
 
   return (
     <Screen onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} refreshing={refreshing}>
-      <P muted>{house.name}{house.place ? `, ${house.place}` : ''}{mode === 'nurse' ? ' · Home nurse' : ''}</P>
+      {onBack && <Button kind="ghost" label="‹ My patients" onPress={onBack} style={{ alignSelf: 'flex-start', minHeight: 40, paddingHorizontal: 0 }} />}
+      <P muted>{house.name}{house.place ? `, ${house.place}` : ''}{mode === 'nurse' ? ' · Home nurse' : mode === 'doctor' ? ' · Family doctor' : ''}</P>
       <H1>{hi}</H1>
       <ErrorText text={err} />
+      <Contacts team={team} mode={mode} />
       {rows === null && <P muted>Loading…</P>}
       {rows !== null && rows.length === 0 && (
         <Card>
@@ -92,6 +103,30 @@ function HomeTab({ mode, house }: { mode: Mode; house: HouseRef }) {
       ))}
       {mode === 'family' && rows !== null && rows.length > 0 && <Button kind="secondary" label="Add another parent" onPress={() => setAdding(true)} />}
     </Screen>
+  );
+}
+
+/** Quick call / WhatsApp to the doctor and home nurse (or, for the doctor, the family). */
+function Contacts({ team, mode }: { team: TeamMember[]; mode: Mode }) {
+  const wanted = mode === 'doctor' ? ['owner', 'admin', 'member', 'nurse'] : mode === 'family' ? ['doctor', 'nurse'] : ['doctor'];
+  const show = team.filter((t) => t.phone && wanted.includes(t.role));
+  if (show.length === 0) return null;
+  return (
+    <Card style={{ backgroundColor: C.greenSoft, borderColor: C.greenSoft }}>
+      {show.map((t) => {
+        const tel = t.phone!.replace(/\s/g, '');
+        const who = t.role === 'doctor' ? 'Doctor' : t.role === 'nurse' ? 'Home nurse' : 'Family';
+        return (
+          <View key={t.user_id} style={{ marginBottom: 6 }}>
+            <Text style={{ fontSize: 16, fontWeight: '700', color: C.ink }}>{who} · {t.full_name || tel}</Text>
+            <Row style={{ flexWrap: 'wrap', marginTop: 4 }}>
+              <Button label="Call" onPress={() => Linking.openURL(`tel:${tel}`)} style={s.small} />
+              <Button kind="secondary" label="WhatsApp video" onPress={() => Linking.openURL(`https://wa.me/${tel.replace(/^\+/, '')}`)} style={s.small} />
+            </Row>
+          </View>
+        );
+      })}
+    </Card>
   );
 }
 
@@ -138,7 +173,7 @@ function ParentCard({ p, st, phone, mode, onChange, onMeds }: {
       <Row style={{ flexWrap: 'wrap', marginTop: 4 }}>
         {tel && <Button label="Call" onPress={() => Linking.openURL(`tel:${tel}`)} style={s.small} />}
         {wa && <Button kind="secondary" label="WhatsApp" onPress={() => Linking.openURL(`https://wa.me/${wa}`)} style={s.small} />}
-        {st !== 'ok' && <Button kind="secondary" label={mode === 'nurse' ? 'Mark OK (I saw them)' : 'Mark OK'} onPress={markOk} busy={busy} style={s.small} />}
+        {st !== 'ok' && mode !== 'doctor' && <Button kind="secondary" label={mode === 'nurse' ? 'Mark OK (I saw them)' : 'Mark OK'} onPress={markOk} busy={busy} style={s.small} />}
         <Button kind="ghost" label="Medicines" onPress={onMeds} style={s.small} />
         {p.open_sos && <Button kind="danger" label="SOS resolved" onPress={resolveSos} style={s.small} />}
         {mode === 'family' && <Button kind="ghost" label={p.paired ? 'Link new phone' : 'Link parent phone'} onPress={pairCode} style={s.small} />}
@@ -249,10 +284,10 @@ function Medicines({ house, parent, onBack }: { house: HouseRef; parent: HomePar
 }
 
 /* ---------- Updates (nurse notes, vitals) ---------- */
-const KINDS = ['note', 'vitals', 'meal', 'medicine', 'visit', 'concern'] as const;
+const KINDS = ['note', 'vitals', 'meal', 'medicine', 'visit', 'concern', 'advice'] as const;
 interface Update { id: string; parent_id: string; author_id: string; kind: string; body: string | null; bp_systolic: number | null; bp_diastolic: number | null; sugar_mg_dl: number | null; pulse: number | null; created_at: string }
 
-function UpdatesTab({ house }: { house: HouseRef }) {
+function UpdatesTab({ mode, house }: { mode: Mode; house: HouseRef }) {
   const [items, setItems] = useState<Update[] | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
   const [parents, setParents] = useState<{ id: string; display_name: string }[]>([]);
@@ -271,20 +306,20 @@ function UpdatesTab({ house }: { house: HouseRef }) {
   }, [house.house_id]);
   useEffect(() => { load(); }, [load]);
 
-  if (writing) return <WriteUpdate house={house} parents={parents} onDone={() => { setWriting(false); load(); }} />;
+  if (writing) return <WriteUpdate mode={mode} house={house} parents={parents} onDone={() => { setWriting(false); load(); }} />;
   const pname = Object.fromEntries(parents.map((p) => [p.id, p.display_name]));
 
   return (
     <Screen onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} refreshing={refreshing}>
       <H1>Care updates</H1>
-      <P muted>Notes, BP, sugar and meals from the home nurse and family.</P>
+      <P muted>Notes, BP, sugar and meals from the home nurse and family, and advice from the doctor.</P>
       <Button label="Write an update" onPress={() => setWriting(true)} disabled={parents.length === 0} />
       <View style={{ height: 12 }} />
       {items?.length === 0 && <P muted>No updates yet.</P>}
       {items?.map((u) => (
-        <Card key={u.id} style={u.kind === 'concern' ? { borderColor: C.red, borderWidth: 2 } : undefined}>
+        <Card key={u.id} style={u.kind === 'concern' ? { borderColor: C.red, borderWidth: 2 } : u.kind === 'advice' ? { borderColor: C.green, borderWidth: 2 } : undefined}>
           <Row style={{ justifyContent: 'space-between' }}>
-            <Text style={{ fontWeight: '700', color: C.ink }}>{pname[u.parent_id] ?? 'Parent'} · {u.kind}</Text>
+            <Text style={{ fontWeight: '700', color: C.ink }}>{pname[u.parent_id] ?? 'Parent'} · {u.kind === 'advice' ? 'doctor advice' : u.kind}</Text>
             <Text style={{ color: C.muted, fontSize: 13 }}>{fmtDay(u.created_at)}</Text>
           </Row>
           {(u.bp_systolic || u.sugar_mg_dl || u.pulse) ? (
@@ -299,9 +334,10 @@ function UpdatesTab({ house }: { house: HouseRef }) {
   );
 }
 
-function WriteUpdate({ house, parents, onDone }: { house: HouseRef; parents: { id: string; display_name: string }[]; onDone: () => void }) {
+function WriteUpdate({ mode, house, parents, onDone }: { mode: Mode; house: HouseRef; parents: { id: string; display_name: string }[]; onDone: () => void }) {
   const [pid, setPid] = useState(parents[0]?.id ?? '');
-  const [kind, setKind] = useState<(typeof KINDS)[number]>('note');
+  const [kind, setKind] = useState<(typeof KINDS)[number]>(mode === 'doctor' ? 'advice' : 'note');
+  const kinds = KINDS.filter((k) => (k === 'advice') === (mode === 'doctor') || (mode === 'doctor' && k === 'vitals'));
   const [body, setBody] = useState('');
   const [sys, setSys] = useState(''); const [dia, setDia] = useState('');
   const [sugar, setSugar] = useState(''); const [pulse, setPulse] = useState('');
@@ -329,7 +365,7 @@ function WriteUpdate({ house, parents, onDone }: { house: HouseRef; parents: { i
         {parents.map((p) => <Button key={p.id} kind={pid === p.id ? 'primary' : 'secondary'} label={p.display_name} onPress={() => setPid(p.id)} style={s.small} />)}
       </Row>
       <Row style={{ flexWrap: 'wrap', marginBottom: 12 }}>
-        {KINDS.map((k) => <Button key={k} kind={kind === k ? 'primary' : 'secondary'} label={k} onPress={() => setKind(k)} style={s.small} />)}
+        {kinds.map((k) => <Button key={k} kind={kind === k ? 'primary' : 'secondary'} label={k === 'advice' ? 'advice' : k} onPress={() => setKind(k)} style={s.small} />)}
       </Row>
       {kind === 'vitals' && (
         <>
@@ -340,7 +376,7 @@ function WriteUpdate({ house, parents, onDone }: { house: HouseRef; parents: { i
         </>
       )}
       <Field label="Note" value={body} onChangeText={setBody} multiline style={{ minHeight: 100, textAlignVertical: 'top', paddingTop: 12 }}
-        placeholder={kind === 'concern' ? 'What worries you? The family sees this in red.' : 'Ate breakfast well, walked for 10 minutes…'} />
+        placeholder={kind === 'advice' ? 'Reduce salt. Recheck sugar fasting on Monday.' : kind === 'concern' ? 'What worries you? The family sees this in red.' : 'Ate breakfast well, walked for 10 minutes…'} />
       <ErrorText text={err} />
       <Button label="Post update" onPress={save} busy={busy} disabled={!pid || (!body.trim() && !sys && !sugar && !pulse)} />
       <Button kind="ghost" label="Cancel" onPress={onDone} />
@@ -432,28 +468,39 @@ function AddBill({ house, onDone }: { house: HouseRef; onDone: () => void }) {
 }
 
 /* ---------- Team ---------- */
-function TeamTab({ mode, house, onSignOut }: { mode: Mode; house: HouseRef; onSignOut: () => void }) {
+function TeamTab({ mode, house, onSignOut, onBack }: { mode: Mode; house: HouseRef; onSignOut: () => void; onBack?: () => void }) {
   const [members, setMembers] = useState<{ user_id: string; role: string; relation: string | null }[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
+  const [phones, setPhones] = useState<Record<string, string | null>>({});
+  const [myPhone, setMyPhone] = useState('');
+  const [me, setMe] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const load = useCallback(async () => {
-    const [m, p] = await Promise.all([
+    const [m, p, t] = await Promise.all([
       supabase.from('house_members').select('user_id, role, relation').eq('house_id', house.house_id),
       supabase.from('profiles').select('id, full_name'),
+      supabase.rpc('house_team', { p_house: house.house_id }),
     ]);
+    const ph = Object.fromEntries(((t.data ?? []) as TeamMember[]).map((x) => [x.user_id, x.phone]));
+    setPhones(ph);
+    const { data: u } = await supabase.auth.getUser();
+    setMe(u.user?.id ?? null);
+    if (u.user && ph[u.user.id]) setMyPhone((cur) => cur || ph[u.user!.id] || '');
     setMembers(m.data ?? []);
     setNames(Object.fromEntries((p.data ?? []).map((x: { id: string; full_name: string }) => [x.id, x.full_name])));
   }, [house.house_id]);
   useEffect(() => { load(); }, [load]);
 
-  async function invite(role: 'member' | 'nurse') {
+  async function invite(role: 'member' | 'nurse' | 'doctor') {
     setErr(null);
     const { data, error } = await supabase.rpc('create_invite', { p_house: house.house_id, p_role: role });
     if (error) { setErr(message(error)); return; }
-    const who = role === 'nurse' ? 'home nurse' : 'family member';
-    await Share.share({ message: `Join ${house.name} on Veedu+ as ${who}. Install Veedu+, choose "${role === 'nurse' ? "I'm the home nurse" : "I'm family"}", create an account and enter this join code: ${data}` });
+    const who = { nurse: 'home nurse', doctor: 'family doctor', member: 'family member' }[role];
+    const pick = { nurse: "I'm the home nurse", doctor: "I'm the family doctor", member: "I'm family" }[role];
+    await Share.share({ message: `Join ${house.name} on Veedu+ as ${who}. Install Veedu+, choose "${pick}", create an account and enter this join code: ${data}` });
   }
-  const roleName = (r: string) => ({ owner: 'Family (owner)', admin: 'Family', member: 'Family', nurse: 'Home nurse', parent: 'Parent phone' }[r] ?? r);
+  const roleName = (r: string) => ({ owner: 'Family (owner)', admin: 'Family', member: 'Family', nurse: 'Home nurse', doctor: 'Doctor', parent: 'Parent phone' }[r] ?? r);
 
   return (
     <Screen>
@@ -463,8 +510,9 @@ function TeamTab({ mode, house, onSignOut }: { mode: Mode; house: HouseRef; onSi
         <Card key={m.user_id}>
           <Row style={{ justifyContent: 'space-between' }}>
             <Text style={s.pname}>{m.role === 'parent' ? 'Parent phone' : names[m.user_id] || 'Family member'}</Text>
-            <Badge text={roleName(m.role)} tone={m.role === 'nurse' ? 'warn' : 'plain'} />
+            <Badge text={roleName(m.role)} tone={m.role === 'nurse' || m.role === 'doctor' ? 'warn' : 'plain'} />
           </Row>
+          {phones[m.user_id] && <Button kind="ghost" label={`Call ${phones[m.user_id]}`} onPress={() => Linking.openURL(`tel:${phones[m.user_id]!.replace(/\s/g, '')}`)} style={[s.small, { alignSelf: 'flex-start', paddingHorizontal: 0 }] as never} />}
         </Card>
       ))}
       {mode === 'family' && (
@@ -474,10 +522,23 @@ function TeamTab({ mode, house, onSignOut }: { mode: Mode; house: HouseRef; onSi
           <Button label="Invite a brother or sister" onPress={() => invite('member')} />
           <View style={{ height: 10 }} />
           <Button kind="secondary" label="Invite the home nurse" onPress={() => invite('nurse')} />
-          <P muted>Home nurses see parents, medicines and updates. They do not see bills.</P>
+          <View style={{ height: 10 }} />
+          <Button kind="secondary" label="Invite the family doctor" onPress={() => invite('doctor')} />
+          <P muted>The home nurse and doctor see parents, medicines, reports and updates. They do not see bills. The doctor only sees the doctor chat.</P>
         </>
       )}
       <View style={{ height: 24 }} />
+      <H2>Your phone number</H2>
+      <P muted>So the {mode === 'doctor' ? 'family' : 'doctor and family'} can call or WhatsApp you from the app.</P>
+      <Field label="Phone" placeholder="+91 98470 00000" value={myPhone} onChangeText={(t) => { setMyPhone(t); setSaved(false); }} keyboardType="phone-pad" />
+      {mode !== 'family' && <ErrorText text={err} />}
+      <Button kind="secondary" label={saved ? 'Saved' : 'Save number'} disabled={!me || saved} onPress={async () => {
+        setErr(null);
+        const { error } = await supabase.rpc('set_my_contact', { p_name: null, p_phone: myPhone.trim() || null });
+        if (error) setErr(message(error)); else { setSaved(true); load(); }
+      }} />
+      <View style={{ height: 16 }} />
+      {onBack && <Button kind="secondary" label="Back to my patients" onPress={onBack} />}
       <Button kind="ghost" label="Sign out" onPress={() => Alert.alert('Sign out?', '', [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', onPress: onSignOut }])} />
     </Screen>
   );
@@ -486,7 +547,7 @@ function TeamTab({ mode, house, onSignOut }: { mode: Mode; house: HouseRef; onSi
 const s = StyleSheet.create({
   tabbar: { flexDirection: 'row', backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.line, paddingBottom: 18, paddingTop: 6 },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 10, minHeight: 48, justifyContent: 'center' },
-  tabText: { fontSize: 15, color: C.muted, fontWeight: '600' },
+  tabText: { fontSize: 13, color: C.muted, fontWeight: '600' },
   tabOn: { color: C.green, fontWeight: '800' },
   pname: { fontSize: 18, fontWeight: '700', color: C.ink, flexShrink: 1 },
   small: { minHeight: 44, paddingHorizontal: 14, marginBottom: 6 },

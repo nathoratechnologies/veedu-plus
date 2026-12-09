@@ -41,8 +41,8 @@ export function SignIn({ mode, onBack }: { mode: Mode; onBack: () => void }) {
 
   return (
     <Screen>
-      <H1>{mode === 'nurse' ? 'Home nurse' : 'Family'} · {isNew ? 'Create account' : 'Sign in'}</H1>
-      <P muted>{mode === 'nurse'
+      <H1>{mode === 'nurse' ? 'Home nurse' : mode === 'doctor' ? 'Doctor' : 'Family'} · {isNew ? 'Create account' : 'Sign in'}</H1>
+      <P muted>{mode === 'nurse' || mode === 'doctor'
         ? 'Use your own email. The family will give you a join code next.'
         : 'Your brothers and sisters can join the same house later.'}</P>
       {isNew && <Field label="Your name" value={name} onChangeText={setName} autoComplete="name" textContentType="name" />}

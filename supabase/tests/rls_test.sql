@@ -155,3 +155,53 @@ select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
 select pg_temp.check((select count(*) from care_updates) = 0, 'outsider sees no care updates');
 reset role;
 \echo ALL NURSE TESTS PASSED
+
+-- Family doctor, chats, medical details, reports, appointments
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000dd', 'doctor@example.com');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select create_invite(current_setting('t.house')::uuid, 'doctor') as dtok \gset
+insert into messages (house_id, author_id, body) values (current_setting('t.house')::uuid, auth.uid(), 'family only');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000dd');
+select accept_invite(:'dtok', 'Family doctor');
+select set_my_contact('Dr. Thomas', '+91 98470 22222');
+select pg_temp.check((select role::text from my_houses()) = 'doctor', 'doctor joined as doctor');
+select pg_temp.check((select count(*) from family_home(current_setting('t.house')::uuid)) = 1, 'doctor sees the parent');
+select pg_temp.check((select count(*) from medicines) = 1, 'doctor sees medicines');
+select pg_temp.check((select count(*) from care_updates) = 1, 'doctor sees vitals');
+select pg_temp.check((select count(*) from bills) = 0, 'doctor does not see bills');
+select pg_temp.check((select count(*) from documents) = 0, 'doctor does not see vault');
+select pg_temp.check((select count(*) from messages) = 0, 'doctor does not see family chat');
+select pg_temp.check(not is_family(current_setting('t.house')::uuid), 'doctor is not family');
+do $$ begin
+  insert into messages (house_id, author_id, body) values (current_setting('t.house')::uuid, auth.uid(), 'sneak');
+  raise exception 'FAIL: doctor wrote to family chat';
+exception when insufficient_privilege then raise notice 'PASS: doctor cannot write family chat'; end $$;
+insert into messages (house_id, author_id, body, channel) values (current_setting('t.house')::uuid, auth.uid(), 'BP looks fine', 'doctor');
+insert into care_updates (house_id, parent_id, author_id, kind, body)
+  select current_setting('t.house')::uuid, id, auth.uid(), 'advice', 'Walk 20 minutes daily' from parents;
+select set_medical_details((select id from parents limit 1), 'B+', 'Penicillin', 'Type 2 diabetes, BP', 'Knee surgery 2019');
+insert into appointments (house_id, parent_id, starts_at, kind, reason, created_by, status)
+  select current_setting('t.house')::uuid, id, now() + interval '2 days', 'home_visit', 'Monthly check', auth.uid(), 'confirmed' from parents;
+select pg_temp.check((select count(*) from doctor_patients()) = 1, 'doctor sees patient list');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000ee');
+insert into messages (house_id, author_id, body, channel, urgent) values (current_setting('t.house')::uuid, auth.uid(), 'Fever 101', 'doctor', true);
+insert into health_records (house_id, parent_id, kind, title, uploaded_by)
+  select current_setting('t.house')::uuid, id, 'report', 'HbA1c', auth.uid() from parents;
+select pg_temp.check((select count(*) from messages where channel = 'doctor') = 2, 'nurse sees doctor chat');
+select pg_temp.check((select blood_group from parents) = 'B+', 'nurse sees medical details');
+select pg_temp.check((select count(*) from appointments) = 1, 'nurse sees appointment');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000dd');
+select pg_temp.check((select urgent_waiting from doctor_patients()) = 1, 'doctor sees urgent message waiting');
+select pg_temp.check((select count(*) from health_records) = 1, 'doctor sees report');
+select pg_temp.check((select count(*) from house_team(current_setting('t.house')::uuid) where phone is not null) >= 1, 'team phones visible');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select pg_temp.check((select count(*) from health_records) = 0, 'outsider sees no reports');
+select pg_temp.check((select count(*) from appointments) = 0, 'outsider sees no appointments');
+select pg_temp.check((select count(*) from doctor_patients()) = 0, 'outsider has no patients');
+select pg_temp.check((select count(*) from house_team(current_setting('t.house')::uuid)) = 0, 'outsider sees no team');
+reset role;
+\echo ALL DOCTOR TESTS PASSED

@@ -6,6 +6,7 @@ const ROLES: { mode: Mode; ml: string; en: string; sub: string }[] = [
   { mode: 'parent', ml: 'ഞാൻ അച്ഛൻ / അമ്മ', en: "I'm the parent", sub: 'Use the code your son or daughter gives you' },
   { mode: 'family', ml: 'ഞാൻ മകൻ / മകൾ', en: "I'm family", sub: 'Look after parents and the house from anywhere' },
   { mode: 'nurse', ml: 'ഞാൻ ഹോം നഴ്സ്', en: "I'm the home nurse", sub: 'Care for a parent at home and update the family' },
+  { mode: 'doctor', ml: 'ഞാൻ ഡോക്ടർ', en: "I'm the family doctor", sub: 'Follow your patients, reports and visits' },
 ];
 
 export function Welcome({ onChoose }: { onChoose: (m: Mode) => void }) {

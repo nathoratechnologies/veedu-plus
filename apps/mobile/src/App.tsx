@@ -9,6 +9,7 @@ import { ParentHome } from './screens/ParentHome';
 import { SignIn } from './screens/SignIn';
 import { Setup } from './screens/Setup';
 import { CareHome } from './screens/CareHome';
+import { DoctorHome } from './screens/DoctorHome';
 
 export interface HouseRef { house_id: string; name: string; place: string | null; role: string }
 
@@ -30,11 +31,11 @@ export default function App() {
   }, []);
 
   const loadHouse = useCallback(async () => {
-    if (!session || mode === 'parent' || !mode) return;
+    if (!session || mode === 'parent' || mode === 'doctor' || !mode) return;
     setHouse(undefined);
     const { data } = await supabase.rpc('my_houses');
     const rows = (data ?? []) as HouseRef[];
-    const mine = rows.find((r) => (mode === 'nurse' ? r.role === 'nurse' : r.role !== 'nurse' && r.role !== 'parent'));
+    const mine = rows.find((r) => (mode === 'nurse' ? r.role === 'nurse' : !['nurse', 'parent', 'doctor'].includes(r.role)));
     setHouse(mine ?? null);
   }, [session, mode]);
 
@@ -49,6 +50,7 @@ export default function App() {
   else if (mode === 'parent') {
     screen = session ? <ParentHome onSignOut={signOut} /> : <ParentPair onBack={() => choose(null)} />;
   } else if (!session) screen = <SignIn mode={mode} onBack={() => choose(null)} />;
+  else if (mode === 'doctor') screen = <DoctorHome onSignOut={signOut} />;
   else if (house === undefined) screen = <Loading />;
   else if (house === null) screen = <Setup mode={mode} onDone={loadHouse} onSignOut={signOut} />;
   else screen = <CareHome mode={mode} house={house} onSignOut={signOut} />;
