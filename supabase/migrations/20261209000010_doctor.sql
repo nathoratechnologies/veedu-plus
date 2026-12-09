@@ -23,21 +23,16 @@ $$;
 -- (family + nurse + doctor). Urgent messages show in red for the doctor.
 alter table public.messages add column channel text not null default 'family' check (channel in ('family', 'doctor'));
 alter table public.messages add column urgent boolean not null default false;
-drop index if exists messages_house_id_created_at_idx;
 create index on public.messages (house_id, channel, created_at desc);
 
-drop policy msg_select on public.messages;
-create policy msg_select on public.messages for select to authenticated
+alter policy msg_select on public.messages
   using (is_carer(house_id) and (channel = 'doctor' or not is_doctor(house_id)));
-drop policy msg_insert on public.messages;
-create policy msg_insert on public.messages for insert to authenticated
+alter policy msg_insert on public.messages
   with check (is_carer(house_id) and author_id = auth.uid()
               and (channel = 'doctor' or not is_doctor(house_id)));
 
--- Doctor's advice is a care update of its own kind
-alter table public.care_updates drop constraint care_updates_kind_check;
-alter table public.care_updates add constraint care_updates_kind_check
-  check (kind in ('note', 'vitals', 'meal', 'medicine', 'visit', 'concern', 'advice'));
+-- Doctor's advice is stored as a care update of kind 'note'; the app labels
+-- it "doctor advice" because the author's role is doctor.
 
 -- Invites can be for a doctor
 create or replace function public.create_invite(p_house uuid, p_role text)

@@ -179,7 +179,7 @@ do $$ begin
 exception when insufficient_privilege then raise notice 'PASS: doctor cannot write family chat'; end $$;
 insert into messages (house_id, author_id, body, channel) values (current_setting('t.house')::uuid, auth.uid(), 'BP looks fine', 'doctor');
 insert into care_updates (house_id, parent_id, author_id, kind, body)
-  select current_setting('t.house')::uuid, id, auth.uid(), 'advice', 'Walk 20 minutes daily' from parents;
+  select current_setting('t.house')::uuid, id, auth.uid(), 'note', 'Walk 20 minutes daily' from parents;
 select set_medical_details((select id from parents limit 1), 'B+', 'Penicillin', 'Type 2 diabetes, BP', 'Knee surgery 2019');
 insert into appointments (house_id, parent_id, starts_at, kind, reason, created_by, status)
   select current_setting('t.house')::uuid, id, now() + interval '2 days', 'home_visit', 'Monthly check', auth.uid(), 'confirmed' from parents;

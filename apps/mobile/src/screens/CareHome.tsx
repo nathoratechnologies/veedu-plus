@@ -290,16 +290,19 @@ interface Update { id: string; parent_id: string; author_id: string; kind: strin
 function UpdatesTab({ mode, house }: { mode: Mode; house: HouseRef }) {
   const [items, setItems] = useState<Update[] | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
+  const [doctors, setDoctors] = useState<Set<string>>(new Set());
   const [parents, setParents] = useState<{ id: string; display_name: string }[]>([]);
   const [writing, setWriting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
-    const [u, p, m] = await Promise.all([
+    const [u, p, m, t] = await Promise.all([
       supabase.from('care_updates').select('*').eq('house_id', house.house_id).order('created_at', { ascending: false }).limit(50),
       supabase.from('parents').select('id, display_name').eq('house_id', house.house_id),
       supabase.from('profiles').select('id, full_name'),
+      supabase.rpc('house_team', { p_house: house.house_id }),
     ]);
+    setDoctors(new Set(((t.data ?? []) as TeamMember[]).filter((x) => x.role === 'doctor').map((x) => x.user_id)));
     setItems((u.data ?? []) as Update[]);
     setParents(p.data ?? []);
     setNames(Object.fromEntries((m.data ?? []).map((x: { id: string; full_name: string }) => [x.id, x.full_name || 'Family'])));
@@ -316,7 +319,7 @@ function UpdatesTab({ mode, house }: { mode: Mode; house: HouseRef }) {
       <Button label="Write an update" onPress={() => setWriting(true)} disabled={parents.length === 0} />
       <View style={{ height: 12 }} />
       {items?.length === 0 && <P muted>No updates yet.</P>}
-      {items?.map((u) => (
+      {items?.map((u) => ({ ...u, kind: u.kind === 'note' && doctors.has(u.author_id) ? 'advice' : u.kind })).map((u) => (
         <Card key={u.id} style={u.kind === 'concern' ? { borderColor: C.red, borderWidth: 2 } : u.kind === 'advice' ? { borderColor: C.green, borderWidth: 2 } : undefined}>
           <Row style={{ justifyContent: 'space-between' }}>
             <Text style={{ fontWeight: '700', color: C.ink }}>{pname[u.parent_id] ?? 'Parent'} · {u.kind === 'advice' ? 'doctor advice' : u.kind}</Text>
@@ -349,7 +352,7 @@ function WriteUpdate({ mode, house, parents, onDone }: { mode: Mode; house: Hous
     setBusy(true); setErr(null);
     const { data: u } = await supabase.auth.getUser();
     const { error } = await supabase.from('care_updates').insert({
-      house_id: house.house_id, parent_id: pid, author_id: u.user?.id, kind, body: body.trim() || null,
+      house_id: house.house_id, parent_id: pid, author_id: u.user?.id, kind: kind === 'advice' ? 'note' : kind, body: body.trim() || null,
       bp_systolic: num(sys), bp_diastolic: num(dia), sugar_mg_dl: num(sugar), pulse: num(pulse),
     });
     setBusy(false);

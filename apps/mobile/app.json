@@ -8,7 +8,14 @@
     "backgroundColor": "#FAF6F0",
     "android": {
       "package": "in.nathora.veeduplus",
-      "permissions": ["ACCESS_FINE_LOCATION"]
+      "permissions": [
+        "ACCESS_FINE_LOCATION"
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/monochrome-icon.png",
+        "backgroundColor": "#0F5C4A"
+      }
     },
     "ios": {
       "bundleIdentifier": "in.nathora.veeduplus",
@@ -17,6 +24,19 @@
         "NSLocationWhenInUseUsageDescription": "Your location is shared with your family only when you press SOS."
       }
     },
-    "plugins": [["expo-location", { "locationWhenInUsePermission": "Your location is shared with your family only when you press SOS." }]]
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Your location is shared with your family only when you press SOS."
+        }
+      ]
+    ],
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FAF6F0"
+    }
   }
 }
