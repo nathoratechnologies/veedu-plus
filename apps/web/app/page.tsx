@@ -31,12 +31,26 @@ function Login() {
   const [password, setPassword] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [isNew, setIsNew] = useState(false);
+  const [sent, setSent] = useState(false);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setErr(null);
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    const { data, error } = isNew
+      ? await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: window.location.origin } })
+      : await supabase.auth.signInWithPassword({ email: email.trim(), password });
     setBusy(false);
-    if (error) setErr(/invalid/i.test(error.message) ? 'Email or password is wrong.' : error.message);
+    if (error) setErr(/invalid/i.test(error.message) ? 'Email or password is wrong.' : /not confirmed/i.test(error.message) ? 'Open the confirmation email first, then sign in.' : error.message);
+    else if (isNew && !data.session) setSent(true);
+  }
+  if (sent) {
+    return (
+      <main className="center"><div className="card login">
+        <h1>Check your email</h1>
+        <p>We sent a confirmation link to {email}. Open it, then come back here and sign in.</p>
+        <button className="btn" onClick={() => { setSent(false); setIsNew(false); }}>Back to sign in</button>
+      </div></main>
+    );
   }
   return (
     <main className="center">
@@ -45,10 +59,11 @@ function Login() {
         <label htmlFor="em">Email</label>
         <input id="em" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <label htmlFor="pw">Password</label>
-        <input id="pw" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        <input id="pw" type="password" minLength={8} autoComplete={isNew ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} required />
         {err && <p className="err" role="alert">{err}</p>}
-        <button className="btn" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-        <p className="muted small">Use the same account you created in the Veedu+ app. Only admin emails can open this panel.</p>
+        <button className="btn" disabled={busy}>{busy ? 'Please wait…' : isNew ? 'Create account' : 'Sign in'}</button>
+        <button type="button" className="btn ghost" onClick={() => { setIsNew(!isNew); setErr(null); }}>{isNew ? 'I already have an account' : 'Create an account'}</button>
+        <p className="muted small">Only admin emails can open this panel. Families and nurses use the Veedu+ app.</p>
       </form>
     </main>
   );
