@@ -1,72 +1,90 @@
 'use client';
 
-import Link from 'next/link';
-import { billStatus, checkinStatus, daysUntil } from '@veedu/shared';
+import { useEffect, useState } from 'react';
+import { billStatus, checkinStatus, daysUntil, type CheckinStatus } from '@veedu/shared';
+import { Shell } from '../../components/Shell';
 import { demoBills, demoHouse, demoParents } from '../../lib/demo';
+import { greeting, plural, rupees, shortDate } from '../../lib/format';
 
-const NAV = ['Overview', 'Parents', 'House calendar', 'Documents', 'Family group', 'Settings'];
+const ORDER: Record<CheckinStatus, number> = { missed: 0, pending: 1, ok: 2 };
+const LABEL: Record<CheckinStatus, string> = { ok: 'All good', pending: 'Pending', missed: 'Missed' };
 
 export default function Dashboard() {
-  const now = new Date();
+  // Render with the real clock in the browser so the preview is always current.
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    setNow(new Date());
+    const t = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+
+  if (!now) return <Shell><p className="muted">Loading…</p></Shell>;
+
   const tz = demoHouse.timezone;
-  const overdue = demoBills.filter((b) => billStatus(now, b.due_date, b.paid_at, tz) === 'overdue');
-  const dueThisMonth = demoBills
-    .filter((b) => !b.paid_at && b.due_date.slice(0, 7) <= now.toISOString().slice(0, 7))
+  const parents = demoParents(now)
+    .map((p) => ({ ...p, st: checkinStatus(now, p.checkin_due_local, tz, p.last_checkin) }))
+    .sort((a, b) => ORDER[a.st] - ORDER[b.st]);
+  const bills = demoBills(now).map((b) => ({ ...b, st: billStatus(now, b.due_date, b.paid_at, tz), d: daysUntil(now, b.due_date, tz) }));
+  const overdue = bills.filter((b) => b.st === 'overdue');
+  const month = now.toISOString().slice(0, 7);
+  const dueThisMonth = bills
+    .filter((b) => b.st !== 'overdue' && b.st !== 'paid' && b.due_date.slice(0, 7) === month)
     .reduce((s, b) => s + (b.amount_inr ?? 0), 0);
+  const hi = greeting(now);
+  const time = (d: Date) => new Intl.DateTimeFormat('en-IN', { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(d);
 
   return (
-    <div className="shell">
-      <nav className="side" aria-label="Main">
-        <h2 style={{ margin: '0 0 24px 12px' }}>Veedu+</h2>
-        {NAV.map((n, i) => (
-          <Link key={n} href="#" className={i === 0 ? 'on' : ''}>{n}</Link>
+    <Shell>
+      <p className="muted" style={{ margin: 0 }}>{demoHouse.name}, {demoHouse.place}</p>
+      <h1 className="greet">{hi.en} <span lang="ml" className="ml">{hi.ml}</span></h1>
+      <p className="note">Preview with sample data. Your own family&apos;s data appears after sign-up, which is coming next.</p>
+
+      <section className="parents" aria-label="Parents">
+        {parents.map((p) => (
+          <article key={p.id} className={`parent ${p.st}`}>
+            <div className="row">
+              <h2>{p.display_name} · {p.full_name}, {p.age}</h2>
+              <span className={`badge ${p.st}`}>{LABEL[p.st]}</span>
+            </div>
+            <p>
+              {p.st === 'ok' && p.last_checkin && <>Checked in at {time(p.last_checkin)}</>}
+              {p.st === 'pending' && <>Not checked in yet · due by {p.checkin_due_local === '23:59' ? 'tonight' : p.checkin_due_local}</>}
+              {p.st === 'missed' && <>Missed today&apos;s check-in. Call {p.display_name} or ask a neighbour to check.</>}
+            </p>
+            <p className="meds">Medicines today: {p.meds}</p>
+          </article>
         ))}
-      </nav>
-      <main className="main">
-        <p style={{ color: 'var(--muted)', margin: 0 }}>{demoHouse.name}, {demoHouse.place}</p>
-        <h1 style={{ marginTop: 4 }}>Good evening</h1>
+      </section>
 
-        <section className="grid4" aria-label="Parents" style={{ marginBottom: 24 }}>
-          {demoParents.map((p) => {
-            const st = checkinStatus(now, p.checkin_due_local, tz, p.last_checkin ? new Date(p.last_checkin) : null);
-            return (
-              <div key={p.id} className={st === 'ok' ? 'parent' : 'parent pending'}>
-                <strong style={{ fontSize: 20 }}>{p.display_name} · {p.full_name}, {p.age}</strong>
-                <p style={{ margin: '6px 0' }}>
-                  {st === 'ok' ? 'Checked in today' : st === 'pending' ? `Not checked in yet · due by ${p.checkin_due_local}` : 'Missed today\'s check-in'}
-                </p>
-                <span className="badge">{st === 'ok' ? 'All good' : st === 'pending' ? 'Pending' : 'Missed'}</span>
-                <p style={{ margin: '10px 0 0' }}>Medicines: {p.meds}</p>
-              </div>
-            );
-          })}
-        </section>
+      <section className="stats" aria-label="Summary">
+        <div className="card"><span>Due this month</span><strong>{rupees(dueThisMonth)}</strong></div>
+        <div className="card"><span>Overdue</span><strong className={overdue.length ? 'red' : ''}>{plural(overdue.length, 'bill')}</strong></div>
+      </section>
 
-        <section className="grid4" style={{ marginBottom: 24 }}>
-          <div className="card"><div>Due this month</div><strong style={{ fontSize: 28 }}>₹{dueThisMonth.toLocaleString('en-IN')}</strong></div>
-          <div className="card"><div>Overdue</div><strong style={{ fontSize: 28, color: 'var(--red)' }}>{overdue.length} bill</strong></div>
-        </section>
-
-        <section className="card">
-          <h2 style={{ marginTop: 0 }}>Bills and renewals</h2>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead><tr><th align="left">Item</th><th align="left">Amount</th><th align="left">Due</th><th align="left">Status</th></tr></thead>
+      <section className="card">
+        <h2 style={{ marginTop: 0 }}>Bills and renewals</h2>
+        <div className="scroll">
+          <table className="bills">
+            <thead>
+              <tr><th scope="col">Item</th><th scope="col" className="num">Amount</th><th scope="col">Due</th><th scope="col">Status</th></tr>
+            </thead>
             <tbody>
-              {demoBills.map((b) => {
-                const d = daysUntil(now, b.due_date, tz);
-                return (
-                  <tr key={b.id} style={{ borderTop: '1px solid #eee' }}>
-                    <td style={{ padding: '10px 0' }}><strong>{b.title}</strong><br /><small>{b.provider}</small></td>
-                    <td>₹{b.amount_inr?.toLocaleString('en-IN')}</td>
-                    <td>{b.due_date}</td>
-                    <td>{d < 0 ? 'Overdue' : `${d} days`}</td>
-                  </tr>
-                );
-              })}
+              {bills.map((b) => (
+                <tr key={b.id}>
+                  <td><strong>{b.title}</strong><br /><small className="muted">{b.provider}</small></td>
+                  <td className="num nowrap">{rupees(b.amount_inr ?? 0)}</td>
+                  <td className="nowrap">{shortDate(b.due_date)}</td>
+                  <td>
+                    <span className={`pill ${b.st}`}>
+                      {b.st === 'overdue' ? `Overdue ${-b.d}d` : b.d === 0 ? 'Today' : `${b.d} days`}
+                    </span>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
-        </section>
-      </main>
-    </div>
+        </div>
+      </section>
+    </Shell>
   );
 }
