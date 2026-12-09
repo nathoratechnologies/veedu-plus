@@ -5,15 +5,14 @@ import { Anek_Malayalam, Plus_Jakarta_Sans } from 'next/font/google';
 const sans = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
 const ml = Anek_Malayalam({ subsets: ['malayalam'], variable: '--font-ml', display: 'swap' });
 
-const title = 'Veedu+ · Your parents and your house in Kerala';
-const description = 'Daily check-ins, Malayalam medicine reminders, SOS, house bills and a family document vault for Kerala families living abroad.';
+const title = 'Veedu+ admin';
+const description = 'Veedu+ admin panel.';
 
 export const metadata = {
   metadataBase: new URL('https://veedu-plus.vercel.app'),
   title,
   description,
-  openGraph: { title, description, type: 'website', locale: 'en_IN', siteName: 'Veedu+' },
-  twitter: { card: 'summary', title, description },
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

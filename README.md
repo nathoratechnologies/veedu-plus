@@ -10,9 +10,9 @@ and house visits come in phase 2.
 
 | Path | What |
 | --- | --- |
-| `apps/web` | Family dashboard and public site (Next.js) |
-| `apps/parent` | Parent app, Malayalam first, big buttons (Expo, Android) |
-| `apps/family` | Family app for children abroad (Expo, Android and iOS) |
+| `apps/mobile` | The Veedu+ app for Android and iOS (Expo): parent, family and home nurse modes |
+| `apps/web` | Admin panel for Nathora: families, users, subscriptions (Next.js, Vercel) |
+| `supabase/functions/pair-parent` | Links a parent's phone with a 6-digit code, no password |
 | `packages/shared` | Types, Malayalam/English strings, check-in and bill logic |
 | `supabase/migrations` | Database schema, row-level security, server functions, storage |
 | `supabase/tests` | RLS tests that run on plain Postgres |
@@ -24,7 +24,7 @@ and house visits come in phase 2.
 pnpm install
 cp .env.example apps/web/.env.local     # fill in Supabase URL and anon key
 pnpm --filter @veedu/web dev            # http://localhost:3000
-pnpm --filter @veedu/parent dev         # Expo Go on an Android phone
+pnpm --filter @veedu/mobile dev         # scan the QR code with Expo Go
 pnpm --filter @veedu/shared test
 ```
 

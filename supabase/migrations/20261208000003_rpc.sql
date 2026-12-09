@@ -39,7 +39,7 @@ declare h uuid; c text;
 begin
   select house_id into h from parents where id = p_parent;
   if h is null or not is_family(h) then raise exception 'not allowed'; end if;
-  delete from pairing_codes where parent_id = p_parent and used_at is null;
+  update pairing_codes set expires_at = now() where parent_id = p_parent and used_at is null and expires_at > now();
   loop
     c := lpad((floor(random() * 1000000))::int::text, 6, '0');
     begin

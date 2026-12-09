@@ -3,11 +3,12 @@ import { Logo } from '../components/Logo';
 
 export default function NotFound() {
   return (
-    <main className="notfound" id="main">
-      <Logo size={48} />
-      <h1>This page isn&apos;t here</h1>
-      <p lang="ml" className="ml">ഈ പേജ് കണ്ടെത്താനായില്ല</p>
-      <Link className="btn" href="/">Back to Veedu+</Link>
+    <main className="center" id="main">
+      <div className="card login" style={{ textAlign: 'center' }}>
+        <Logo size={48} />
+        <h1>Page not found</h1>
+        <Link className="btn" href="/">Go to the admin panel</Link>
+      </div>
     </main>
   );
 }

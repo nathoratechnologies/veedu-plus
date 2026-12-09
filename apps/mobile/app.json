@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "Veedu+",
+    "slug": "veedu-plus",
+    "version": "0.2.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#FAF6F0",
+    "android": {
+      "package": "in.nathora.veeduplus",
+      "permissions": ["ACCESS_FINE_LOCATION"]
+    },
+    "ios": {
+      "bundleIdentifier": "in.nathora.veeduplus",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Your location is shared with your family only when you press SOS."
+      }
+    },
+    "plugins": [["expo-location", { "locationWhenInUsePermission": "Your location is shared with your family only when you press SOS." }]]
+  }
+}

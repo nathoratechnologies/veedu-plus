@@ -106,3 +106,52 @@ exception when others then
 end $$;
 reset role;
 \echo ALL RLS TESTS PASSED
+
+-- Admin panel and subscriptions
+select pg_temp.check((select count(*) from subscriptions) = 1, 'new house got a trial subscription');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select set_config('request.jwt.claims', '{"email":"rahul@example.com"}', false);
+do $$ begin
+  perform admin_overview();
+  raise exception 'FAIL: non-admin read admin overview';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  raise notice 'PASS: non-admin cannot read admin overview';
+end $$;
+select pg_temp.check((select count(*) from family_home(current_setting('t.house')::uuid) where paired and last_checkin is not null) = 1, 'family home shows paired parent with check-in');
+reset role;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000ad', 'nathoratechnologies@gmail.com');
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000ad');
+select set_config('request.jwt.claims', '{"email":"nathoratechnologies@gmail.com"}', false);
+select pg_temp.check((admin_overview() ->> 'houses')::int = 1, 'admin sees house count');
+select pg_temp.check((select count(*) from admin_houses()) = 1, 'admin lists houses');
+select pg_temp.check((select count(*) from admin_users()) = 5, 'admin lists users');
+select pg_temp.check((select paired from admin_houses()) = 1, 'admin sees paired parent');
+reset role;
+\echo ALL ADMIN TESTS PASSED
+
+-- Home nurse
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000ee', 'nurse@example.com');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select set_config('request.jwt.claims', '{}', false);
+select create_invite(current_setting('t.house')::uuid, 'nurse') as ntok \gset
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000ee');
+select accept_invite(:'ntok', 'Home nurse');
+select pg_temp.check((select role::text from my_houses()) = 'nurse', 'nurse joined as nurse');
+select pg_temp.check((select count(*) from family_home(current_setting('t.house')::uuid)) = 1, 'nurse sees the parent');
+select pg_temp.check((select count(*) from medicines) = 1, 'nurse sees medicines');
+select pg_temp.check((select count(*) from bills) = 0, 'nurse does not see bills');
+select pg_temp.check((select count(*) from documents) = 0, 'nurse does not see vault');
+select carer_checkin((select parent_id from family_home(current_setting('t.house')::uuid)));
+select pg_temp.check((select count(*) from checkins where via = 'nurse') = 1, 'nurse can mark parent OK');
+insert into care_updates (house_id, parent_id, author_id, kind, body, bp_systolic, bp_diastolic)
+  select current_setting('t.house')::uuid, id, auth.uid(), 'vitals', 'BP after breakfast', 130, 85 from parents;
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select pg_temp.check((select count(*) from care_updates) = 1, 'sibling sees nurse update');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select pg_temp.check((select count(*) from care_updates) = 0, 'outsider sees no care updates');
+reset role;
+\echo ALL NURSE TESTS PASSED
